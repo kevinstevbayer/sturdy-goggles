@@ -23,6 +23,7 @@ import {
   Printer,
   Radio,
   Settings,
+  Trash2,
   Trophy,
   Users,
   X
@@ -95,6 +96,9 @@ export function HubApp() {
   const [hubScanMode, setHubScanMode] = useState<"launch" | "finish" | null>(null);
   const [withdrawTarget, setWithdrawTarget] = useState<TeamRow | null>(null);
   const [withdrawReason, setWithdrawReason] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState<TeamRow | null>(null);
+  const [deleteReason, setDeleteReason] = useState("");
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   // Attempt edit modal state (now includes completed & progress)
   const [editingAttempt, setEditingAttempt] = useState<AttemptRow | null>(null);
@@ -375,6 +379,27 @@ export function HubApp() {
     });
     setWithdrawTarget(null);
     setWithdrawReason("");
+    await loadAll(session);
+  }
+
+  async function handleConfirmDeleteTeam(e: FormEvent) {
+    e.preventDefault();
+    if (!session || !deleteTarget || !deleteReason.trim()) return;
+    setDeleteError(null);
+    const supabase = getSupabaseClient(session);
+    const { error } = await supabase.rpc("hub_delete_team", {
+      p_team_id: deleteTarget.id,
+      p_reason: deleteReason.trim()
+    });
+    if (error) {
+      setDeleteError(error.message);
+      return;
+    }
+    if (drawerTeamId === deleteTarget.id) {
+      setDrawerTeamId(null);
+    }
+    setDeleteTarget(null);
+    setDeleteReason("");
     await loadAll(session);
   }
 
@@ -771,10 +796,23 @@ export function HubApp() {
                           "h-9 px-3 rounded-card border text-xs font-medium " +
                           (tm.withdrawn
                             ? "border-success/40 text-success"
-                            : "border-danger/40 text-danger")
+                            : "border-warning/40 text-warning")
                         }
                       >
                         {tm.withdrawn ? "Reinstate" : t("hub.withdraw")}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDeleteTarget(tm);
+                          setDeleteReason("Remove sample/unwanted team");
+                          setDeleteError(null);
+                        }}
+                        aria-label={"Delete Team #" + tm.number}
+                        className="h-9 px-3 rounded-card border border-danger/40 text-danger text-xs font-medium inline-flex items-center gap-1"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Delete</span>
                       </button>
                     </div>
                   </div>
@@ -1076,9 +1114,21 @@ export function HubApp() {
                 setWithdrawTarget(drawerTeam);
                 setWithdrawReason("");
               }}
-              className="h-9 px-3 rounded-card border border-danger/40 text-danger text-xs font-semibold"
+              className="h-9 px-3 rounded-card border border-warning/40 text-warning text-xs font-semibold"
             >
               {drawerTeam.withdrawn ? "Reinstate Team" : t("hub.withdraw")}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setDeleteTarget(drawerTeam);
+                setDeleteReason("Remove sample/unwanted team");
+                setDeleteError(null);
+              }}
+              className="h-9 px-3 rounded-card border border-danger/40 text-danger text-xs font-semibold inline-flex items-center gap-1"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Delete Team</span>
             </button>
             {drawerTeam.started_at && !drawerTeam.finished_at && (
               <button
@@ -1116,6 +1166,56 @@ export function HubApp() {
             })}
           </div>
         </aside>
+      )}
+
+      {/* Permanent Delete Team Modal */}
+      {deleteTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50"
+        >
+          <form
+            onSubmit={handleConfirmDeleteTeam}
+            className="w-full max-w-md bg-surface border border-border rounded-card p-5 shadow-soft space-y-4"
+          >
+            <h2 className="text-base font-semibold text-danger">
+              Delete Team #{deleteTarget.number} ({deleteTarget.church})?
+            </h2>
+            <p className="text-sm text-muted">
+              This permanently deletes the team and any attempts recorded for them so your event roster
+              stays clean. Use Withdraw instead if you want to keep their historical record.
+            </p>
+            <label className="block text-sm">
+              <span className="text-muted">{t("hub.reason_label")}</span>
+              <input
+                type="text"
+                required
+                value={deleteReason}
+                onChange={(e) => setDeleteReason(e.target.value)}
+                placeholder={t("hub.reason_required")}
+                className="mt-1 w-full h-11 px-3 rounded-card border border-border bg-bg"
+              />
+            </label>
+            {deleteError && <p className="text-xs text-danger font-medium">{deleteError}</p>}
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                className="h-10 px-4 rounded-card border border-border text-sm font-medium"
+              >
+                {t("common.cancel")}
+              </button>
+              <button
+                type="submit"
+                disabled={!deleteReason.trim()}
+                className="h-10 px-4 rounded-card bg-danger text-white text-sm font-semibold disabled:opacity-50"
+              >
+                Delete permanently
+              </button>
+            </div>
+          </form>
+        </div>
       )}
 
       {/* Withdraw / Reinstate Team Modal */}

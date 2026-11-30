@@ -267,4 +267,35 @@ describe.skipIf(!hasEnv)("Phase 1 RLS, Auth & Practice Guard Integration", () =>
       p_reason: "integration_test_cleanup"
     });
   });
+
+  it("hub_delete_team blocks station hosts and permanently deletes sample teams for Hub", async () => {
+    const { data: created } = await admin
+      .from("teams")
+      .insert({
+        number: 998,
+        church: "Sample Delete Church",
+        token: "DEL998XX"
+      })
+      .select("id")
+      .single();
+
+    const tempTeamId = created!.id;
+
+    // Station host cannot delete teams
+    const { error: hostErr } = await st1Client.rpc("hub_delete_team", {
+      p_team_id: tempTeamId,
+      p_reason: "unauthorized"
+    });
+    expect(hostErr).not.toBeNull();
+
+    // Hub can delete cleanly
+    const { error: hubErr } = await hubClient.rpc("hub_delete_team", {
+      p_team_id: tempTeamId,
+      p_reason: "cleanup_sample_team"
+    });
+    expect(hubErr).toBeNull();
+
+    const { data: remaining } = await admin.from("teams").select("id").eq("id", tempTeamId);
+    expect(remaining ?? []).toHaveLength(0);
+  });
 });
