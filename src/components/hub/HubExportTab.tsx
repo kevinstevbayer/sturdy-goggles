@@ -65,11 +65,16 @@ export function HubExportTab({ session, scoring, stations, onRefresh }: HubExpor
   function handleDownloadCsv() {
     const csv = buildLeaderboardCsv(scoring, stations);
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
+    link.href = url;
     link.download = "treasure-hunt-2027-" + (scoring.provisional ? "provisional" : "final") + ".csv";
+    link.style.display = "none";
+    document.body.appendChild(link);
     link.click();
-    URL.revokeObjectURL(link.href);
+    document.body.removeChild(link);
+    // Defer revoke so iOS Safari finishes reading the blob before cleanup
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   async function handlePurgePractice() {

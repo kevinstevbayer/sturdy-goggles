@@ -815,6 +815,14 @@ export function HubApp() {
                             : att.completed
                               ? t("host.completed")
                               : t("host.dnf")}
+                        {att.client_server_skew_flagged && (
+                          <span
+                            title="Client/server clock differed by more than 5 seconds on submit"
+                            className="ml-2 px-1.5 py-0.5 rounded bg-warning/15 text-warning text-[11px] font-semibold"
+                          >
+                            Skew &gt;5s
+                          </span>
+                        )}
                       </div>
                       <button
                         type="button"

@@ -11,6 +11,7 @@ function csvEscape(val: unknown): string {
 
 /**
  * Generates RFC 4180 CSV with UTF-8 BOM for Excel & Google Sheets.
+ * Includes Station 7 Variant column when Station 7 is part of the station list.
  */
 export function buildLeaderboardCsv(
   scoring: ScoringResult,
@@ -35,6 +36,9 @@ export function buildLeaderboardCsv(
     headers.push("S" + st.id + " Bonus");
     headers.push("S" + st.id + " Time (ms)");
     headers.push("S" + st.id + " Progress");
+    if (st.id === 7) {
+      headers.push("S7 Variant");
+    }
   }
 
   const lines: string[] = [headers.map(csvEscape).join(",")];
@@ -60,6 +64,9 @@ export function buildLeaderboardCsv(
       cols.push(cell?.bonus_points ?? 0);
       cols.push(cell?.time_ms ?? "");
       cols.push(cell?.progress ?? "");
+      if (st.id === 7) {
+        cols.push(cell?.variant ?? "");
+      }
     }
 
     lines.push(cols.map(csvEscape).join(","));
