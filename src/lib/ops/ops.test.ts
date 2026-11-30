@@ -221,4 +221,45 @@ describe("computeOpsBoard (alerts, off-route inbound & continuous dispatch)", ()
     expect(snap.routes[1]?.safe_to_launch).toBe(true);
     expect(snap.suggested_team?.number).toBe(2);
   });
+
+  it("ignores active attempts from withdrawn teams so stations and over-cap alerts clear", () => {
+    const nowMs = Date.parse("2027-01-10T10:00:00Z");
+    const teams = [makeTeam(1, { started_at: "2027-01-10T09:50:00Z", withdrawn: true })];
+    const attempts: AttemptRow[] = [
+      {
+        id: "a-stuck",
+        team_id: "t-1",
+        station_id: 1,
+        state: "started",
+        arrived_at: new Date(nowMs - 600_000).toISOString(),
+        started_at: new Date(nowMs - 590_000).toISOString(),
+        ended_at: null,
+        scored_at: null,
+        completed: null,
+        time_ms: null,
+        progress: null,
+        counters: {},
+        bonus_correct: null,
+        variant: null,
+        practice: false,
+        voided: false,
+        version: 1,
+        session_id: "s1"
+      }
+    ];
+
+    const snap = computeOpsBoard({
+      stations: STATIONS,
+      teams,
+      attempts,
+      resets: [],
+      activeStationIds: new Set([1]),
+      walkTimeS: 30,
+      nowMs
+    });
+
+    const stn1 = snap.stations.find((s) => s.station_id === 1)!;
+    expect(stn1.state).toBe("ready");
+    expect(snap.alerts.filter((a) => a.code === "attempt_over_cap_10s")).toHaveLength(0);
+  });
 });

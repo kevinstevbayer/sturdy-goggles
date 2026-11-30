@@ -320,10 +320,11 @@ Deno.serve(async (req: Request) => {
   if (hasActiveDevice && matchedRole.station_id !== null && !hubOverrideAuthorized) {
     const { count: startedCount } = await supabase
       .from("attempts")
-      .select("id", { count: "exact", head: true })
+      .select("id, teams!inner(withdrawn)", { count: "exact", head: true })
       .eq("station_id", matchedRole.station_id)
       .eq("state", "started")
-      .eq("voided", false);
+      .eq("voided", false)
+      .eq("teams.withdrawn", false);
 
     if ((startedCount ?? 0) > 0) {
       return jsonResponse({ error: "TAKEOVER_BLOCKED_ATTEMPT_STARTED" }, 409);

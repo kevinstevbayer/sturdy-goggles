@@ -27,6 +27,8 @@ export function HubStationsTab({
   const [capS, setCapS] = useState("120");
   const [targetS, setTargetS] = useState("60");
   const [checklistText, setChecklistText] = useState("");
+  const [voidTarget, setVoidTarget] = useState<AttemptRow | null>(null);
+  const [voidReason, setVoidReason] = useState("");
 
   function startEdit(st: StationConfig) {
     setEditing(st);
@@ -54,6 +56,19 @@ export function HubStationsTab({
     await onUpdated();
   }
 
+  async function confirmVoidStuckRun() {
+    if (!voidTarget || !voidReason.trim()) return;
+    const supabase = getSupabaseClient(session);
+    await supabase.rpc("hub_edit_attempt", {
+      p_attempt_id: voidTarget.id,
+      p_patch: { voided: true },
+      p_reason: voidReason.trim()
+    });
+    setVoidTarget(null);
+    setVoidReason("");
+    await onUpdated();
+  }
+
   const nowMs = Date.now();
 
   return (
@@ -63,7 +78,8 @@ export function HubStationsTab({
         {stations.map((st) => {
           const stats = computeStationResetStats(st.id, resets);
           const stAttempts = attempts.filter((a) => a.station_id === st.id && !a.voided && !a.practice);
-          const hasInPlay = stAttempts.some((a) => a.state !== "scored");
+          const activeAttempt = stAttempts.find((a) => a.state !== "scored") ?? null;
+          const hasInPlay = activeAttempt !== null;
           const scored = stAttempts.filter((a) => a.state === "scored" && a.ended_at);
           const lastEnded =
             scored.length > 0
@@ -121,20 +137,79 @@ export function HubStationsTab({
                 </div>
               </div>
 
-              <div className="flex items-center justify-between text-xs text-muted">
+              <div className="flex items-center justify-between gap-2 text-xs text-muted">
                 <span className="tabular-nums">Cap {st.cap_s}s · Reset {st.reset.target_s}s</span>
-                <button
-                  type="button"
-                  onClick={() => startEdit(st)}
-                  className="h-8 px-3 rounded-card border border-border text-text font-medium"
-                >
-                  {t("common.edit")}
-                </button>
+                <div className="flex items-center gap-1.5">
+                  {activeAttempt && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setVoidTarget(activeAttempt);
+                        setVoidReason("Stuck active run cleared by Hub");
+                      }}
+                      className="h-8 px-2.5 rounded-card border border-danger/40 text-danger font-semibold"
+                    >
+                      Void stuck run
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => startEdit(st)}
+                    className="h-8 px-3 rounded-card border border-border text-text font-medium"
+                  >
+                    {t("common.edit")}
+                  </button>
+                </div>
               </div>
             </div>
           );
         })}
       </div>
+
+      {voidTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50"
+        >
+          <div className="w-full max-w-md bg-surface border border-border rounded-card p-5 shadow-soft space-y-4">
+            <h2 className="text-base font-semibold">
+              Void stuck run · Station {voidTarget.station_id}
+            </h2>
+            <p className="text-sm text-muted">
+              This voids the active {voidTarget.state.toUpperCase()} attempt, clears over-cap alerts,
+              and immediately unlocks device login for Station {voidTarget.station_id}.
+            </p>
+            <label className="block text-sm">
+              <span className="text-muted">{t("hub.reason_label")}</span>
+              <input
+                type="text"
+                value={voidReason}
+                onChange={(e) => setVoidReason(e.target.value)}
+                placeholder={t("hub.reason_required")}
+                className="mt-1 w-full h-11 px-3 rounded-card border border-border bg-bg"
+              />
+            </label>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setVoidTarget(null)}
+                className="h-10 px-4 rounded-card border border-border text-sm font-medium"
+              >
+                {t("common.cancel")}
+              </button>
+              <button
+                type="button"
+                disabled={!voidReason.trim()}
+                onClick={() => void confirmVoidStuckRun()}
+                className="h-10 px-4 rounded-card bg-danger text-white text-sm font-semibold disabled:opacity-50"
+              >
+                {t("common.void")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {editing && (
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50">

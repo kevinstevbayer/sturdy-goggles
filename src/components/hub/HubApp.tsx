@@ -350,6 +350,13 @@ export function HubApp() {
     await loadAll(session);
   }
 
+  async function clearTeamTimestamp(teamId: string, field: "started_at" | "finished_at") {
+    if (!session) return;
+    const supabase = getSupabaseClient(session);
+    await supabase.from("teams").update({ [field]: null }).eq("id", teamId);
+    await loadAll(session);
+  }
+
   async function handleToggleDuelWon(team: TeamRow) {
     if (!session) return;
     const supabase = getSupabaseClient(session);
@@ -1073,6 +1080,24 @@ export function HubApp() {
             >
               {drawerTeam.withdrawn ? "Reinstate Team" : t("hub.withdraw")}
             </button>
+            {drawerTeam.started_at && !drawerTeam.finished_at && (
+              <button
+                type="button"
+                onClick={() => void clearTeamTimestamp(drawerTeam.id, "started_at")}
+                className="h-9 px-3 rounded-card border border-border text-muted text-xs font-semibold"
+              >
+                Clear Launch
+              </button>
+            )}
+            {drawerTeam.finished_at && (
+              <button
+                type="button"
+                onClick={() => void clearTeamTimestamp(drawerTeam.id, "finished_at")}
+                className="h-9 px-3 rounded-card border border-border text-muted text-xs font-semibold"
+              >
+                Clear Finish
+              </button>
+            )}
           </div>
 
           <div className="divide-y divide-border text-sm">

@@ -74,9 +74,9 @@ export function computeOpsBoard(params: {
   nowMs: number;
 }): OpsBoardSnapshot {
   const { stations, teams, attempts, resets, activeStationIds, walkTimeS, nowMs } = params;
-  const liveAttempts = attempts.filter((a) => !a.voided && !a.practice);
   const activeTeams = teams.filter((tm) => !tm.withdrawn);
   const teamById = new Map(activeTeams.map((tm) => [tm.id, tm]));
+  const liveAttempts = attempts.filter((a) => !a.voided && !a.practice && teamById.has(a.team_id));
 
   const inboundByStation = new Map<number, InboundEntry[]>();
   for (const st of stations) {
