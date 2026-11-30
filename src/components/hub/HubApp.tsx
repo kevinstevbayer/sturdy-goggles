@@ -117,7 +117,12 @@ export function HubApp() {
 
   const loadAll = async (s: RoleSession) => {
     const supabase = getSupabaseClient(s);
-    const [tmRes, stRes, attRes, rstRes, sessRes, setRes, audRes] = await Promise.all([
+    const [ownSessRes, tmRes, stRes, attRes, rstRes, sessRes, setRes, audRes] = await Promise.all([
+      supabase
+        .from("role_sessions")
+        .select("revoked_at")
+        .eq("session_id", s.session_id)
+        .maybeSingle(),
       supabase.from("teams").select("*").order("number", { ascending: true }),
       supabase.from("stations").select("config").order("id", { ascending: true }),
       supabase.from("attempts").select("*").order("updated_at", { ascending: false }),
@@ -133,6 +138,12 @@ export function HubApp() {
       supabase.from("event_settings").select("*").eq("id", 1).maybeSingle(),
       supabase.from("audit_log").select("*").order("ts", { ascending: false }).limit(50)
     ]);
+
+    if (ownSessRes.data?.revoked_at) {
+      clearSession();
+      router.replace("/login");
+      return;
+    }
 
     if (tmRes.data) setTeams(tmRes.data as TeamRow[]);
     if (stRes.data) setStations(stRes.data.map((r) => r.config as StationConfig));
