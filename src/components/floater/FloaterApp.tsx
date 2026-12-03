@@ -15,7 +15,9 @@ import { useDeviceHealth } from "@/lib/ops/useDeviceHealth";
 import type {
   AttemptRow,
   EventSettingsRow,
+  IncidentRow,
   RoleSession,
+  StationAdminStateRow,
   StationConfig,
   TeamRow
 } from "@/lib/types/domain";
@@ -29,6 +31,8 @@ export function FloaterApp() {
   const [resets, setResets] = useState<ResetLogInput[]>([]);
   const [activeStationIds, setActiveStationIds] = useState<Set<number>>(new Set());
   const [settings, setSettings] = useState<EventSettingsRow | null>(null);
+  const [stationAdminStates, setStationAdminStates] = useState<StationAdminStateRow[]>([]);
+  const [emergencies, setEmergencies] = useState<IncidentRow[]>([]);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const { staleVersion, sessionExpiring, clearSessionExpiring } = useDeviceHealth({
     session,
@@ -141,6 +145,13 @@ export function FloaterApp() {
         </div>
       </header>
 
+      {emergencies.map((em) => (
+        <div key={em.id} role="alert" className="bg-danger text-white px-4 py-2.5 text-xs font-semibold flex items-center justify-between gap-2">
+          <span>
+            EMERGENCY · {em.station_id ? "Station " + em.station_id : em.raised_by_role} ({new Date(em.ts).toLocaleTimeString()}): {em.text}
+          </span>
+        </div>
+      ))}
       <main className="flex-1 p-4 max-w-2xl w-full mx-auto space-y-5 safe-pb">
         {/* Alerts */}
         <section className="space-y-2">

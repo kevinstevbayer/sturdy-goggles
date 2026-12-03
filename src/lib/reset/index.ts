@@ -105,8 +105,28 @@ export function getRouteOrder(route: number): number[] {
 /**
  * Returns the next expected station ID on a team's route given stations already played.
  */
-export function getExpectedNextStation(route: number, playedStationIds: number[]): number | null {
-  const order = getRouteOrder(route);
+export function getEffectiveRoute(route: number, routeOverride?: number[] | null): number[] {
+  if (Array.isArray(routeOverride) && routeOverride.length === 7) {
+    return routeOverride;
+  }
+  return getRouteOrder(route);
+}
+
+export function moveStationToEnd(
+  route: number,
+  stationId: number,
+  routeOverride?: number[] | null
+): number[] {
+  const current = getEffectiveRoute(route, routeOverride);
+  return [...current.filter((id) => id !== stationId), stationId];
+}
+
+export function getExpectedNextStation(
+  route: number,
+  playedStationIds: number[],
+  routeOverride?: number[] | null
+): number | null {
+  const order = getEffectiveRoute(route, routeOverride);
   const played = new Set(playedStationIds);
   for (const stId of order) {
     if (!played.has(stId)) return stId;

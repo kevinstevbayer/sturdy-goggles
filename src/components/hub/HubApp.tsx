@@ -38,8 +38,13 @@ import { formatDurationMs } from "@/lib/timer/clock";
 import type {
   AttemptRow,
   AuditLogRow,
+  BroadcastAckRow,
+  BroadcastRow,
+  DeviceHeartbeatRow,
   EventSettingsRow,
+  IncidentRow,
   RoleSession,
+  StationAdminStateRow,
   StationConfig,
   TeamRow
 } from "@/lib/types/domain";
@@ -48,6 +53,9 @@ import { HubDispatchTab } from "@/components/hub/HubDispatchTab";
 import { HubExportTab } from "@/components/hub/HubExportTab";
 import { HubRolesTab } from "@/components/hub/HubRolesTab";
 import { HubStationsTab } from "@/components/hub/HubStationsTab";
+import { HubDevicesTab } from "@/components/hub/HubDevicesTab";
+import { offlineDb } from "@/lib/offline/db";
+import { moveStationToEnd } from "@/lib/reset";
 import { BrandMark } from "@/components/ui/BrandMark";
 import { ExperienceToggle } from "@/components/ui/ExperienceToggle";
 import { SessionBanners } from "@/components/ui/SessionBanners";
@@ -59,6 +67,7 @@ type HubTab =
   | "teams"
   | "stations"
   | "attempts"
+  | "devices"
   | "roles"
   | "settings"
   | "export";
@@ -83,6 +92,14 @@ export function HubApp() {
   const [activeStationIds, setActiveStationIds] = useState<Set<number>>(new Set());
   const [settings, setSettings] = useState<EventSettingsRow | null>(null);
   const [auditLog, setAuditLog] = useState<AuditLogRow[]>([]);
+  const [heartbeats, setHeartbeats] = useState<DeviceHeartbeatRow[]>([]);
+  const [broadcasts, setBroadcasts] = useState<BroadcastRow[]>([]);
+  const [broadcastAcks, setBroadcastAcks] = useState<BroadcastAckRow[]>([]);
+  const [incidents, setIncidents] = useState<IncidentRow[]>([]);
+  const [stationAdminStates, setStationAdminStates] = useState<StationAdminStateRow[]>([]);
+  const [lastBackupAt, setLastBackupAt] = useState<string | null>(null);
+  const [firstAidInput, setFirstAidInput] = useState("");
+  const [cutoffInput, setCutoffInput] = useState("");
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const [search, setSearch] = useState("");
@@ -131,7 +148,7 @@ export function HubApp() {
 
   const loadAll = async (s: RoleSession) => {
     const supabase = getSupabaseClient(s);
-    const [ownSessRes, tmRes, stRes, attRes, rstRes, sessRes, setRes, audRes] = await Promise.all([
+    const [ownSessRes, tmRes, stRes, attRes, rstRes, sessRes, setRes, audRes, hbRes, bRes, ackRes, incRes, admRes] = await Promise.all([
       supabase
         .from("role_sessions")
         .select("revoked_at")
@@ -150,7 +167,12 @@ export function HubApp() {
         .is("revoked_at", null)
         .not("station_id", "is", null),
       supabase.from("event_settings").select("*").eq("id", 1).maybeSingle(),
-      supabase.from("audit_log").select("*").order("ts", { ascending: false }).limit(50)
+      supabase.from("audit_log").select("*").order("ts", { ascending: false }).limit(50),
+      supabase.from("device_heartbeats").select("*").order("last_seen", { ascending: false }),
+      supabase.from("broadcasts").select("*").order("created_at", { ascending: false }).limit(20),
+      supabase.from("broadcast_acks").select("*"),
+      supabase.from("incidents").select("*").order("ts", { ascending: false }).limit(100),
+      supabase.from("station_admin_state").select("*")
     ]);
 
     if (ownSessRes.data?.revoked_at) {
@@ -177,6 +199,30 @@ export function HubApp() {
       if (es.scripture_translation) setScriptureTransInput(es.scripture_translation);
     }
     if (audRes.data) setAuditLog(audRes.data as AuditLogRow[]);
+    if (hbRes.data) setHeartbeats(hbRes.data as DeviceHeartbeatRow[]);
+    if (bRes.data) setBroadcasts(bRes.data as BroadcastRow[]);
+    if (ackRes.data) setBroadcastAcks(ackRes.data as BroadcastAckRow[]);
+    if (incRes.data) setIncidents(incRes.data as IncidentRow[]);
+    if (admRes.data) setStationAdminStates(admRes.data as StationAdminStateRow[]);
+    if (setRes.data) {
+      const es = setRes.data as EventSettingsRow;
+      setFirstAidInput(es.first_aid_contact ?? "");
+      setCutoffInput(es.cutoff_at ? es.cutoff_at.slice(0, 16) : "");
+    }
+
+    // P0 #9: Persist Hub offline read cache in IndexedDB
+    if (tmRes.data || attRes.data) {
+      void offlineDb.meta.put({
+        key: "hub_read_cache",
+        value: {
+          cached_at: new Date().toISOString(),
+          teams: tmRes.data ?? [],
+          stations: (stRes.data ?? []).map((r) => r.config),
+          attempts: attRes.data ?? [],
+          settings: setRes.data ?? null
+        }
+      });
+    }
   };
 
   useEffect(() => {
@@ -186,6 +232,14 @@ export function HubApp() {
       return;
     }
     setSession(s);
+    void offlineDb.meta.get("hub_read_cache").then((hit) => {
+      if (!hit?.value) return;
+      const c = hit.value as { teams?: TeamRow[]; stations?: StationConfig[]; attempts?: AttemptRow[]; settings?: EventSettingsRow | null };
+      if (c.teams?.length) setTeams(c.teams);
+      if (c.stations?.length) setStations(c.stations);
+      if (c.attempts?.length) setAttempts(c.attempts);
+      if (c.settings) setSettings(c.settings);
+    });
     void loadAll(s);
 
     const supabase = getSupabaseClient(s);
@@ -224,7 +278,7 @@ export function HubApp() {
         rank: st.rank,
         dnf_zero: st.dnf_zero,
         bonus_on_dnf: st.bonus_on_dnf ?? true,
-        has_bonus: st.bonus !== null
+        has_bonus: (Array.isArray(st.bonus_pool) && st.bonus_pool.length > 0) || st.bonus !== null
       })),
     [stations]
   );
@@ -238,6 +292,20 @@ export function HubApp() {
     [teams, scoringConfigs, attempts, settings]
   );
 
+  // P0 #9: Automatic local JSON backup to IndexedDB every 5 minutes
+  useEffect(() => {
+    const saveBackup = async () => {
+      const ts = new Date().toISOString();
+      await offlineDb.meta.put({
+        key: "hub_auto_backup_latest",
+        value: { ts, teams, stations, attempts, settings, incidents }
+      });
+      setLastBackupAt(ts);
+    };
+    const id = window.setInterval(() => void saveBackup(), 5 * 60_000);
+    return () => window.clearInterval(id);
+  }, [teams, stations, attempts, settings, incidents]);
+
   const opsBoard = useMemo(
     () =>
       computeOpsBoard({
@@ -247,9 +315,13 @@ export function HubApp() {
         resets,
         activeStationIds,
         walkTimeS: settings?.walk_time_s ?? 30,
-        nowMs
+        nowMs,
+        stationAdminStates,
+        holdLaunches: settings?.hold_launches ?? false,
+        holdReason: settings?.hold_reason ?? null,
+        cutoffAtIso: settings?.cutoff_at ?? null
       }),
-    [stations, teams, attempts, resets, activeStationIds, settings, nowMs]
+    [stations, teams, attempts, resets, activeStationIds, settings, nowMs, stationAdminStates]
   );
 
   const churches = useMemo(() => Array.from(new Set(teams.map((tm) => tm.church))).sort(), [teams]);
@@ -512,6 +584,7 @@ export function HubApp() {
     { id: "teams", label: t("hub.tab_teams"), icon: Users },
     { id: "stations", label: t("hub.tab_stations"), icon: Flag },
     { id: "attempts", label: t("hub.tab_attempts"), icon: ClipboardList },
+    { id: "devices", label: "Devices", icon: Radio },
     { id: "roles", label: t("hub.tab_roles"), icon: KeyRound },
     { id: "settings", label: t("hub.tab_settings"), icon: Settings },
     { id: "export", label: t("hub.tab_export"), icon: Download }
@@ -595,6 +668,34 @@ export function HubApp() {
             setSession(next);
           }}
         />
+        {incidents
+          .filter((inc) => inc.category === "emergency" && !inc.resolved_at)
+          .map((em) => (
+            <div
+              key={em.id}
+              role="alert"
+              className="bg-danger text-white px-4 py-2.5 text-xs font-semibold flex items-center justify-between gap-2"
+            >
+              <span>
+                EMERGENCY · {em.station_id ? "Station " + em.station_id : em.raised_by_role} (
+                {new Date(em.ts).toLocaleTimeString()}): {em.text}
+              </span>
+              <button
+                type="button"
+                onClick={async () => {
+                  const supabase = getSupabaseClient(session);
+                  await supabase
+                    .from("incidents")
+                    .update({ resolved_at: new Date().toISOString(), resolved_by: "hub" })
+                    .eq("id", em.id);
+                  await loadAll(session);
+                }}
+                className="h-8 px-3 rounded-card bg-white text-danger font-bold shrink-0"
+              >
+                Resolve
+              </button>
+            </div>
+          ))}
         {tab === "leaderboard" && (
           <div className="p-4 lg:p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -692,7 +793,22 @@ export function HubApp() {
         {tab === "dispatch" && (
           <HubDispatchTab
             board={opsBoard}
-            onLaunchTeam={(teamId) => updateTeamTimestamp(teamId, "started_at")}
+            holdLaunches={settings?.hold_launches ?? false}
+            holdReason={settings?.hold_reason ?? null}
+            onToggleHold={(hold, reason) =>
+              handleSettingPatch({ hold_launches: hold, hold_reason: hold ? reason : null }, "hub_toggle_hold_launches")
+            }
+            onLaunchTeam={async (teamId, overrideReason) => {
+              if (overrideReason) {
+                const supabase = getSupabaseClient(session);
+                await supabase.rpc("hub_log_override", {
+                  p_table_name: "teams",
+                  p_row_id: teamId,
+                  p_reason: overrideReason
+                });
+              }
+              await updateTeamTimestamp(teamId, "started_at");
+            }}
           />
         )}
 
@@ -826,6 +942,31 @@ export function HubApp() {
                           {t("hub.finish")}
                         </button>
                       )}
+                      <select
+                        aria-label={"Move station to end for Team #" + tm.number}
+                        defaultValue=""
+                        onChange={async (e) => {
+                          const stId = Number.parseInt(e.target.value, 10);
+                          e.target.value = "";
+                          if (!stId) return;
+                          const nextOrder = moveStationToEnd(tm.route, stId, tm.route_override);
+                          const supabase = getSupabaseClient(session);
+                          await supabase.rpc("hub_set_team_route_override", {
+                            p_team_id: tm.id,
+                            p_route_override: nextOrder,
+                            p_reason: "move_station_" + stId + "_to_end"
+                          });
+                          await loadAll(session);
+                        }}
+                        className="h-9 px-2 rounded-card border border-border bg-bg text-xs text-muted"
+                      >
+                        <option value="">Move stn to end...</option>
+                        {[1, 2, 3, 4, 5, 6, 7].map((id) => (
+                          <option key={id} value={id}>
+                            Move S{id} to end
+                          </option>
+                        ))}
+                      </select>
                       <button
                         type="button"
                         onClick={() => void handleToggleDuelWon(tm)}
@@ -882,6 +1023,19 @@ export function HubApp() {
             resets={resets}
             activeStationIds={activeStationIds}
             onUpdated={() => loadAll(session)}
+          />
+        )}
+
+        {tab === "devices" && (
+          <HubDevicesTab
+            session={session}
+            heartbeats={heartbeats}
+            broadcasts={broadcasts}
+            broadcastAcks={broadcastAcks}
+            incidents={incidents}
+            teams={teams}
+            nowMs={nowMs}
+            onRefresh={() => loadAll(session)}
           />
         )}
 
@@ -1176,11 +1330,41 @@ export function HubApp() {
                     />
                   </label>
                 </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-border">
+                  <label className="block">
+                    <span className="text-xs font-semibold text-muted">First Aid phone (tel:)</span>
+                    <input
+                      type="tel"
+                      value={firstAidInput}
+                      onChange={(e) => setFirstAidInput(e.target.value)}
+                      placeholder="+91..."
+                      className="mt-1 w-full h-10 px-3 rounded-card border border-border bg-bg"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-semibold text-muted">Event cutoff time</span>
+                    <input
+                      type="datetime-local"
+                      value={cutoffInput}
+                      onChange={(e) => setCutoffInput(e.target.value)}
+                      className="mt-1 w-full h-10 px-3 rounded-card border border-border bg-bg"
+                    />
+                  </label>
+                </div>
                 <button
                   type="submit"
+                  onClick={() => {
+                    void handleSettingPatch(
+                      {
+                        first_aid_contact: firstAidInput.trim(),
+                        cutoff_at: cutoffInput ? new Date(cutoffInput).toISOString() : ""
+                      },
+                      "hub_update_first_aid_and_cutoff"
+                    );
+                  }}
                   className="h-10 px-4 rounded-card border border-border bg-bg text-xs font-semibold"
                 >
-                  Save identity &amp; scripture
+                  Save identity, scripture &amp; cutoff
                 </button>
               </form>
             </div>
@@ -1192,6 +1376,11 @@ export function HubApp() {
             session={session}
             scoring={scoring}
             stations={stations}
+            teams={teams}
+            attempts={attempts}
+            heartbeats={heartbeats}
+            settings={settings}
+            lastBackupAt={lastBackupAt}
             onRefresh={() => loadAll(session)}
           />
         )}

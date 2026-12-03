@@ -424,7 +424,9 @@ Deno.serve(async (req: Request) => {
       rank: r.config.rank === "count" ? "count" : "time_then_progress",
       dnf_zero: r.config.dnf_zero === true,
       bonus_on_dnf: r.config.bonus_on_dnf !== false,
-      has_bonus: r.config.bonus !== null && r.config.bonus !== undefined
+      has_bonus:
+        (Array.isArray(r.config.bonus_pool) && r.config.bonus_pool.length > 0) ||
+        (r.config.bonus !== null && r.config.bonus !== undefined)
     })
   );
   const attempts = (attRes.data ?? []) as ScoringAttempt[];
@@ -445,12 +447,23 @@ Deno.serve(async (req: Request) => {
     leaderboard: computed.leaderboard
   };
 
+  const { data: prevSnap } = await supabase
+    .from("final_snapshots")
+    .select("version")
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  const nextVersion = Number(prevSnap?.version ?? 0) + 1;
+
   const { data: snap, error } = await supabase
     .from("final_snapshots")
     .insert({
       created_by_role: "hub",
       n_final: computed.final_n,
       variant_ranking_mode: computed.variant_ranking_mode,
+      version: nextVersion,
+      locked: true,
       payload
     })
     .select("*")

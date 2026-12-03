@@ -41,6 +41,12 @@ export interface StationHelperConfig {
   hold_s?: number;
 }
 
+export interface BonusPoolItem {
+  id: string;
+  q: string;
+  a: string;
+}
+
 export interface StationConfig {
   id: number;
   name: string;
@@ -58,6 +64,7 @@ export interface StationConfig {
   };
   rule: string;
   bonus: { q: string; a: string } | null;
+  bonus_pool?: BonusPoolItem[];
 }
 
 export interface TeamPublic {
@@ -67,6 +74,7 @@ export interface TeamPublic {
   team_name: string | null;
   token: string;
   route: number;
+  route_override?: number[] | null;
   withdrawn: boolean;
 }
 
@@ -92,6 +100,7 @@ export interface AttemptRow {
   progress: number | null;
   counters: Record<string, number>;
   bonus_correct: boolean | null;
+  bonus_question_id?: string | null;
   variant: string | null;
   practice: boolean;
   voided: boolean;
@@ -129,4 +138,62 @@ export interface AuditLogRow {
   before: unknown;
   after: unknown;
   reason: string;
+}
+
+export interface DeviceHeartbeatRow {
+  session_id: string;
+  role: string;
+  station_id: number | null;
+  last_seen: string;
+  online: boolean;
+  outbox_depth: number;
+  app_version: string;
+  clock_offset_ms: number;
+  battery_pct: number | null;
+  charging: boolean | null;
+}
+
+export interface BroadcastRow {
+  id: string;
+  created_at: string;
+  created_by: string;
+  target: string;
+  text: string;
+  kind: "info" | "hold" | "alert";
+  requires_ack: boolean;
+}
+
+export interface BroadcastAckRow {
+  broadcast_id: string;
+  session_id: string;
+  acked_at: string;
+}
+
+export interface IncidentRow {
+  id: string;
+  ts: string;
+  station_id: number | null;
+  team_id: string | null;
+  category: "emergency" | "help" | "equipment" | "dispute" | "note";
+  text: string;
+  raised_by_role: string;
+  resolved_at: string | null;
+  resolved_by: string | null;
+}
+
+export interface StationAdminStateRow {
+  station_id: number;
+  state: "open" | "paused" | "closed";
+  reason: string | null;
+  updated_at: string;
+  updated_by: string;
+}
+
+export interface RerunGrantRow {
+  id: string;
+  team_id: string;
+  station_id: number;
+  reason: string;
+  granted_at: string;
+  used_attempt_id?: string | null;
 }

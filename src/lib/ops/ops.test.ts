@@ -262,4 +262,45 @@ describe("computeOpsBoard (alerts, off-route inbound & continuous dispatch)", ()
     expect(stn1.state).toBe("ready");
     expect(snap.alerts.filter((a) => a.code === "attempt_over_cap_10s")).toHaveLength(0);
   });
+
+  it("respects route_override, paused stations, holdLaunches, and cutoffAtIso", () => {
+    const nowMs = Date.parse("2027-01-10T10:00:00Z");
+    const teams = [
+      makeTeam(1, { route_override: [2, 3, 4, 5, 6, 7, 1] })
+    ];
+
+    const snap = computeOpsBoard({
+      stations: STATIONS,
+      teams,
+      attempts: [],
+      resets: [],
+      activeStationIds: new Set([1, 2]),
+      walkTimeS: 30,
+      nowMs,
+      stationAdminStates: [
+        { station_id: 1, state: "paused", reason: "refill", updated_at: "", updated_by: "station_1" }
+      ],
+      holdLaunches: false,
+      cutoffAtIso: new Date(nowMs + 5 * 60_000).toISOString()
+    });
+
+    expect(snap.routes[1]?.waiting_teams.map((t) => t.number)).toEqual([1]);
+    expect(snap.stations[0]?.safe_to_launch).toBe(false);
+    expect(snap.alerts.some((a) => a.code === "station_paused")).toBe(true);
+    expect(snap.cutoff_warning_mins).toBe(5);
+
+    const held = computeOpsBoard({
+      stations: STATIONS,
+      teams,
+      attempts: [],
+      resets: [],
+      activeStationIds: new Set([1, 2]),
+      walkTimeS: 30,
+      nowMs,
+      holdLaunches: true,
+      holdReason: "rain check"
+    });
+    expect(held.routes[1]?.safe_to_launch).toBe(false);
+    expect(held.launches_blocked_reason).toContain("rain check");
+  });
 });

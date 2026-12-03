@@ -1,36 +1,73 @@
 "use client";
 
-import { AlertTriangle, Play } from "lucide-react";
+import { useState } from "react";
+import { AlertTriangle, PauseCircle, Play } from "lucide-react";
 import { t } from "@/lib/i18n";
 import type { OpsBoardSnapshot } from "@/lib/ops";
 
 interface HubDispatchTabProps {
   board: OpsBoardSnapshot;
-  onLaunchTeam: (teamId: string) => Promise<void>;
+  holdLaunches: boolean;
+  holdReason: string | null;
+  onToggleHold: (hold: boolean, reason: string) => Promise<void>;
+  onLaunchTeam: (teamId: string, overrideReason?: string) => Promise<void>;
 }
 
-export function HubDispatchTab({ board, onLaunchTeam }: HubDispatchTabProps) {
+export function HubDispatchTab({
+  board,
+  holdLaunches,
+  holdReason,
+  onToggleHold,
+  onLaunchTeam
+}: HubDispatchTabProps) {
+  const [holdInput, setHoldInput] = useState(holdReason ?? "");
+  const [overrideTeamId, setOverrideTeamId] = useState<string | null>(null);
+  const [overrideReason, setOverrideReason] = useState("");
+
   return (
     <div className="p-4 lg:p-6 space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-lg font-semibold">{t("hub.tab_dispatch")}</h1>
-        {board.suggested_team ? (
-          <button
-            type="button"
-            onClick={() => void onLaunchTeam(board.suggested_team!.id)}
-            className="h-11 px-4 rounded-card bg-success text-white text-sm font-semibold inline-flex items-center gap-2"
-          >
-            <Play className="w-4 h-4" />
-            <span>
-              {t("hub.suggested_next")}: Team #{board.suggested_team.number} (Route{" "}
-              {String.fromCharCode(65 + (board.suggested_team.route % 7))})
+        <div className="flex flex-wrap items-center gap-2">
+          {board.suggested_team ? (
+            <button
+              type="button"
+              onClick={() => void onLaunchTeam(board.suggested_team!.id)}
+              className="h-11 px-4 rounded-card bg-success text-white text-sm font-semibold inline-flex items-center gap-2"
+            >
+              <Play className="w-4 h-4" />
+              <span>
+                {t("hub.suggested_next")}: Team #{board.suggested_team.number}
+              </span>
+            </button>
+          ) : (
+            <span className="text-xs font-semibold text-danger px-3 py-2 rounded-card border border-danger/40 bg-danger/10">
+              {board.launches_blocked_reason ?? t("hub.wait_launch")}
             </span>
-          </button>
-        ) : (
-          <span className="text-xs font-medium text-muted px-3 py-1.5 rounded-card border border-border bg-surface">
-            {t("hub.wait_launch")}
-          </span>
-        )}
+          )}
+        </div>
+      </div>
+
+      {/* Hold Launches control (P0 #4) */}
+      <div className="bg-surface border border-border rounded-card p-3.5 shadow-soft flex flex-wrap items-center gap-2">
+        <PauseCircle className={"w-4 h-4 " + (holdLaunches ? "text-danger" : "text-muted")} />
+        <input
+          type="text"
+          value={holdInput}
+          onChange={(e) => setHoldInput(e.target.value)}
+          placeholder="Hold reason (e.g. weather, congestion)"
+          className="flex-1 min-w-[200px] h-9 px-3 rounded-card border border-border bg-bg text-xs"
+        />
+        <button
+          type="button"
+          onClick={() => void onToggleHold(!holdLaunches, holdInput.trim() || "Hub hold")}
+          className={
+            "h-9 px-3.5 rounded-card text-xs font-semibold " +
+            (holdLaunches ? "bg-success text-white" : "bg-danger text-white")
+          }
+        >
+          {holdLaunches ? "Resume launches" : "Hold launches"}
+        </button>
       </div>
 
       {board.alerts.length > 0 && (
@@ -38,7 +75,12 @@ export function HubDispatchTab({ board, onLaunchTeam }: HubDispatchTabProps) {
           {board.alerts.map((al) => (
             <div
               key={al.id}
-              className="p-3 rounded-card border border-warning/40 bg-warning/10 text-warning text-xs flex items-center gap-2"
+              className={
+                "p-3 rounded-card border text-xs flex items-center gap-2 " +
+                (al.severity === "danger"
+                  ? "border-danger/40 bg-danger/10 text-danger"
+                  : "border-warning/40 bg-warning/10 text-warning")
+              }
             >
               <AlertTriangle className="w-4 h-4 shrink-0" />
               <span>
@@ -60,7 +102,11 @@ export function HubDispatchTab({ board, onLaunchTeam }: HubDispatchTabProps) {
               <span
                 className={
                   "px-2.5 py-0.5 rounded-full text-xs font-semibold " +
-                  (rt.safe_to_launch ? "bg-success/15 text-success" : "bg-warning/15 text-warning")
+                  (rt.safe_to_launch
+                    ? "bg-success/15 text-success"
+                    : board.launches_blocked_reason
+                      ? "bg-danger/15 text-danger"
+                      : "bg-warning/15 text-warning")
                 }
               >
                 {rt.safe_to_launch ? t("hub.safe_to_launch") : t("hub.wait_launch")}
@@ -83,7 +129,14 @@ export function HubDispatchTab({ board, onLaunchTeam }: HubDispatchTabProps) {
                     </span>
                     <button
                       type="button"
-                      onClick={() => void onLaunchTeam(tm.id)}
+                      onClick={() => {
+                        if (rt.safe_to_launch) {
+                          void onLaunchTeam(tm.id);
+                        } else {
+                          setOverrideTeamId(tm.id);
+                          setOverrideReason("");
+                        }
+                      }}
                       className={
                         "h-8 px-2.5 rounded-card font-semibold shrink-0 " +
                         (rt.safe_to_launch
@@ -100,6 +153,45 @@ export function HubDispatchTab({ board, onLaunchTeam }: HubDispatchTabProps) {
           </div>
         ))}
       </div>
+
+      {overrideTeamId && (
+        <div role="dialog" aria-modal="true" className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50">
+          <div className="w-full max-w-sm bg-surface border border-border rounded-card p-5 shadow-soft space-y-3">
+            <h2 className="text-base font-semibold">Override Launch</h2>
+            <p className="text-xs text-muted">
+              {board.launches_blocked_reason ?? "First station is not currently ready."} Enter a reason to log this override.
+            </p>
+            <input
+              type="text"
+              value={overrideReason}
+              onChange={(e) => setOverrideReason(e.target.value)}
+              placeholder="Override reason"
+              className="w-full h-10 px-3 rounded-card border border-border bg-bg text-sm"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setOverrideTeamId(null)}
+                className="h-9 px-3 rounded-card border border-border text-xs"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={!overrideReason.trim()}
+                onClick={() => {
+                  const id = overrideTeamId;
+                  setOverrideTeamId(null);
+                  void onLaunchTeam(id, overrideReason.trim());
+                }}
+                className="h-9 px-3 rounded-card bg-danger text-white text-xs font-semibold disabled:opacity-40"
+              >
+                Launch anyway
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

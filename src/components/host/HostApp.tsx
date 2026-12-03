@@ -7,10 +7,16 @@ import {
   Camera,
   Check,
   CloudOff,
+  Eye,
+  HelpCircle,
   LogOut,
+  Pause,
+  Phone,
   Play,
+  ShieldAlert,
   Square,
   Wifi,
+  Wrench,
   X
 } from "lucide-react";
 import { clearSession, loadSession } from "@/lib/auth/session";
@@ -24,7 +30,8 @@ import {
   flushOutbox,
   getConflictItems
 } from "@/lib/offline/outbox";
-import { getRouteOrder } from "@/lib/reset";
+import { getEffectiveRoute } from "@/lib/reset";
+import { getStationBonusPool, selectBonusQuestion } from "@/lib/bonus";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import {
   computeElapsedMs,
@@ -36,8 +43,12 @@ import {
 import { WakeLockController } from "@/lib/timer/wakeLock";
 import type {
   AttemptRow,
+  BonusPoolItem,
+  BroadcastRow,
   EventSettingsRow,
+  RerunGrantRow,
   RoleSession,
+  StationAdminStateRow,
   StationConfig,
   TeamPublic
 } from "@/lib/types/domain";
@@ -156,6 +167,27 @@ export function HostApp() {
   const [resetStartedAtMs, setResetStartedAtMs] = useState<number | null>(null);
   const [resetItemsDone, setResetItemsDone] = useState(0);
   const [inboundTeam, setInboundTeam] = useState<InboundTeamInfo | null>(null);
+
+  // Phase B operational controls (Emergency, Need Help, Broadcast, Pause, Bonus Pool, Rerun)
+  const [stationAdmin, setStationAdmin] = useState<StationAdminStateRow | null>(null);
+  const [broadcasts, setBroadcasts] = useState<BroadcastRow[]>([]);
+  const [ackedBroadcastIds, setAckedBroadcastIds] = useState<Set<string>>(new Set());
+  const [rerunGrants, setRerunGrants] = useState<RerunGrantRow[]>([]);
+  const [activeRerunGrantId, setActiveRerunGrantId] = useState<string | null>(null);
+
+  const [emergencySheetOpen, setEmergencySheetOpen] = useState(false);
+  const [emergencyText, setEmergencyText] = useState("");
+  const emergencyTimerRef = useRef<number | null>(null);
+  const [helpSheetOpen, setHelpSheetOpen] = useState(false);
+  const [helpReason, setHelpReason] = useState("Supplies/refill");
+  const [pauseSheetOpen, setPauseSheetOpen] = useState(false);
+  const [pauseReason, setPauseReason] = useState("refill");
+  const [equipSheetOpen, setEquipSheetOpen] = useState(false);
+  const [equipNote, setEquipNote] = useState("");
+
+  const [activeBonusQ, setActiveBonusQ] = useState<BonusPoolItem | null>(null);
+  const [showBonusAnswer, setShowBonusAnswer] = useState(false);
+  const bonusHideTimerRef = useRef<number | null>(null);
 
   const capFiredRef = useRef(false);
   const wakeLockRef = useRef<WakeLockController | null>(null);
@@ -357,15 +389,23 @@ export function HostApp() {
 
     const pollId = window.setInterval(async () => {
       if (!navigator.onLine) return;
-      const [{ data: sessRow }, { data: esRow }, { data: inbRows }] = await Promise.all([
+      const [{ data: sessRow }, { data: esRow }, { data: inbRows }, { data: admRow }, { data: bRows }, { data: ackRows }, { data: rgRows }] = await Promise.all([
         supabase
           .from("role_sessions")
           .select("revoked_at")
           .eq("session_id", s.session_id)
           .maybeSingle(),
         supabase.from("event_settings").select("*").eq("id", 1).maybeSingle(),
-        supabase.rpc("get_station_inbound")
+        supabase.rpc("get_station_inbound"),
+        supabase.from("station_admin_state").select("*").eq("station_id", s.station_id!).maybeSingle(),
+        supabase.from("broadcasts").select("*").order("created_at", { ascending: false }).limit(5),
+        supabase.from("broadcast_acks").select("broadcast_id").eq("session_id", s.session_id),
+        supabase.rpc("get_station_rerun_grants")
       ]);
+      if (admRow) setStationAdmin(admRow as StationAdminStateRow);
+      if (bRows) setBroadcasts(bRows as BroadcastRow[]);
+      if (ackRows) setAckedBroadcastIds(new Set(ackRows.map((a) => String(a.broadcast_id))));
+      if (Array.isArray(rgRows)) setRerunGrants(rgRows as RerunGrantRow[]);
       if (sessRow?.revoked_at) {
         clearSession();
         router.replace("/login");
@@ -553,7 +593,15 @@ export function HostApp() {
 
       const isPractice = settings?.event_state === "live" ? false : practiceMode;
 
-      if (!isPractice) {
+      if (stationAdmin && stationAdmin.state !== "open") {
+        setLookupError("Station is " + stationAdmin.state + (stationAdmin.reason ? " (" + stationAdmin.reason + ")" : ""));
+        return;
+      }
+
+      const matchingRerun = rerunGrants.find((g) => g.team_id === found.id) ?? null;
+      setActiveRerunGrantId(matchingRerun?.id ?? null);
+
+      if (!isPractice && !matchingRerun) {
         const localExisting = await offlineDb.local_attempts
           .where("[team_id+station_id]")
           .equals([found.id, station.id])
@@ -580,7 +628,17 @@ export function HostApp() {
         }
       }
 
-      const order = getRouteOrder(found.route);
+      const order = getEffectiveRoute(found.route, found.route_override);
+      const pool = getStationBonusPool(station);
+      const recentLocal = await offlineDb.local_attempts
+        .where("station_id")
+        .equals(station.id)
+        .filter((a) => !a.voided && Boolean(a.bonus_question_id))
+        .sortBy("arrived_at");
+      const recentIds = recentLocal.map((a) => String(a.bonus_question_id));
+      const pickedQ = selectBonusQuestion({ pool, recentQuestionIds: recentIds, teamId: found.id });
+      setActiveBonusQ(pickedQ);
+      setShowBonusAnswer(false);
       const isExpectedInbound = inboundTeam?.team_id === found.id;
       const isFirstOnRoute = order[0] === station.id;
       const offRoute = !isExpectedInbound && !isFirstOnRoute && inboundTeam !== null;
@@ -732,7 +790,8 @@ export function HostApp() {
       time_ms: elapsedMs,
       progress: station.widget === "counter_countdown" ? countValue : progress,
       counters,
-      bonus_correct: station.bonus ? bonusCorrect : null,
+      bonus_correct: getStationBonusPool(station).length > 0 ? bonusCorrect : null,
+      bonus_question_id: activeBonusQ?.id ?? null,
       variant: stampedVariant,
       practice: settings?.event_state === "live" ? false : practiceMode,
       voided: false,
@@ -755,7 +814,56 @@ export function HostApp() {
     setLookupError(null);
     setPhase("reset");
 
+    if (activeRerunGrantId && navigator.onLine) {
+      const supabase = getSupabaseClient(session);
+      await supabase.rpc("mark_rerun_grant_used", {
+        p_grant_id: activeRerunGrantId,
+        p_attempt_id: attemptId
+      });
+      setActiveRerunGrantId(null);
+      setRerunGrants((prev) => prev.filter((g) => g.id !== activeRerunGrantId));
+    }
     await refreshSyncCounters(session);
+  }
+
+  async function handleAckBroadcast(broadcastId: string) {
+    if (!session) return;
+    const supabase = getSupabaseClient(session);
+    await supabase.from("broadcast_acks").insert({
+      broadcast_id: broadcastId,
+      session_id: session.session_id
+    });
+    setAckedBroadcastIds((prev) => new Set([...prev, broadcastId]));
+  }
+
+  async function handleSendIncident(category: "emergency" | "help" | "equipment", note: string) {
+    if (!session || !station || !note.trim()) return;
+    const supabase = getSupabaseClient(session);
+    await supabase.from("incidents").insert({
+      station_id: station.id,
+      team_id: selectedTeam?.id ?? null,
+      category,
+      text: note.trim(),
+      raised_by_role: session.role
+    });
+  }
+
+  async function handleTogglePause(nextState: "open" | "paused", reason: string | null) {
+    if (!session || !station) return;
+    const supabase = getSupabaseClient(session);
+    const { data } = await supabase
+      .from("station_admin_state")
+      .update({
+        state: nextState,
+        reason,
+        updated_at: new Date().toISOString(),
+        updated_by: session.role
+      })
+      .eq("station_id", station.id)
+      .select("*")
+      .maybeSingle();
+    if (data) setStationAdmin(data as StationAdminStateRow);
+    setPauseSheetOpen(false);
   }
 
   // P1 #7: Offline-safe Host Undo
@@ -834,6 +942,53 @@ export function HostApp() {
           <h1 className="text-base font-semibold truncate">{station?.name ?? t("common.loading")}</h1>
         </div>
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onPointerDown={() => {
+              emergencyTimerRef.current = window.setTimeout(() => {
+                setEmergencySheetOpen(true);
+              }, 1000);
+            }}
+            onPointerUp={() => {
+              if (emergencyTimerRef.current) window.clearTimeout(emergencyTimerRef.current);
+            }}
+            onPointerLeave={() => {
+              if (emergencyTimerRef.current) window.clearTimeout(emergencyTimerRef.current);
+            }}
+            title="Hold 1 second for Emergency alert"
+            aria-label="Hold 1 second for Emergency alert"
+            className="h-9 px-2 rounded-card border border-danger/50 bg-danger/10 text-danger text-xs font-semibold inline-flex items-center gap-1"
+          >
+            <ShieldAlert className="w-3.5 h-3.5" />
+            <span>SOS</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setHelpSheetOpen(true)}
+            aria-label="Need help"
+            className="h-9 px-2 rounded-card border border-border text-muted text-xs inline-flex items-center gap-1"
+          >
+            <HelpCircle className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (stationAdmin?.state === "paused") {
+                void handleTogglePause("open", null);
+              } else {
+                setPauseSheetOpen(true);
+              }
+            }}
+            aria-label="Pause station"
+            className={
+              "h-9 px-2 rounded-card border text-xs inline-flex items-center gap-1 " +
+              (stationAdmin && stationAdmin.state !== "open"
+                ? "border-warning bg-warning/15 text-warning font-semibold"
+                : "border-border text-muted")
+            }
+          >
+            <Pause className="w-3.5 h-3.5" />
+          </button>
           <span
             className={
               "inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium " +
@@ -873,6 +1028,54 @@ export function HostApp() {
           </button>
         </div>
       </header>
+
+      {/* Unacknowledged broadcast banners */}
+      {broadcasts
+        .filter((b) => !ackedBroadcastIds.has(b.id))
+        .slice(0, 2)
+        .map((b) => (
+          <div
+            key={b.id}
+            role="status"
+            className={
+              "px-4 py-2 text-xs flex items-center justify-between gap-2 border-b " +
+              (b.kind === "alert"
+                ? "bg-danger/15 border-danger/40 text-danger"
+                : b.kind === "hold"
+                  ? "bg-warning/15 border-warning/40 text-warning"
+                  : "bg-accent/10 border-accent/30 text-accent")
+            }
+          >
+            <span className="font-semibold">{b.text}</span>
+            {b.requires_ack && (
+              <button
+                type="button"
+                onClick={() => void handleAckBroadcast(b.id)}
+                className="h-8 px-3 rounded-card bg-accent text-white font-semibold shrink-0"
+              >
+                Acknowledge
+              </button>
+            )}
+          </div>
+        ))}
+
+      {stationAdmin && stationAdmin.state !== "open" && (
+        <div className="bg-warning/15 border-b border-warning/40 px-4 py-2 text-xs text-warning flex items-center justify-between gap-2">
+          <span className="font-semibold">
+            Station {stationAdmin.state.toUpperCase()}
+            {stationAdmin.reason ? ": " + stationAdmin.reason : ""}
+          </span>
+          {stationAdmin.state === "paused" && (
+            <button
+              type="button"
+              onClick={() => void handleTogglePause("open", null)}
+              className="h-8 px-3 rounded-card bg-warning text-white font-semibold"
+            >
+              Resume
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Non-retriable outbox conflict banner */}
       {conflicts.length > 0 && (
@@ -1210,14 +1413,31 @@ export function HostApp() {
               </button>
             </div>
           </>
-        ) : phase === "bonus" && station.bonus ? (
+        ) : phase === "bonus" && (activeBonusQ || station.bonus) ? (
           <>
             <div className="bg-surface border border-border rounded-card p-5 shadow-soft space-y-3">
               <h2 className="text-sm font-semibold text-muted">{t("host.bonus_title")}</h2>
-              <p className="text-base font-medium">{station.bonus.q}</p>
-              <p className="text-sm text-success font-semibold pt-2 border-t border-border">
-                {station.bonus.a}
-              </p>
+              <p className="text-base font-medium">{(activeBonusQ ?? station.bonus)!.q}</p>
+              <div className="pt-2 border-t border-border">
+                {showBonusAnswer ? (
+                  <p className="text-sm text-success font-semibold">
+                    {(activeBonusQ ?? station.bonus)!.a}
+                  </p>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowBonusAnswer(true);
+                      if (bonusHideTimerRef.current) window.clearTimeout(bonusHideTimerRef.current);
+                      bonusHideTimerRef.current = window.setTimeout(() => setShowBonusAnswer(false), 5000);
+                    }}
+                    className="h-10 px-3.5 rounded-card border border-border bg-bg text-xs font-semibold inline-flex items-center gap-1.5"
+                  >
+                    <Eye className="w-4 h-4" />
+                    <span>Show answer (5s)</span>
+                  </button>
+                )}
+              </div>
             </div>
             <div className="safe-pb grid grid-cols-2 gap-3">
               <button
@@ -1319,6 +1539,17 @@ export function HostApp() {
                   </div>
                 )}
               </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setEquipNote("");
+                  setEquipSheetOpen(true);
+                }}
+                className="w-full h-11 rounded-card border border-warning/50 text-warning text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+              >
+                <Wrench className="w-4 h-4" />
+                <span>Report equipment issue (for rerun)</span>
+              </button>
               <div className={"safe-pb grid gap-3 " + (canGoBackFromReview ? "grid-cols-3" : "grid-cols-1")}>
                 {canGoBackFromReview && (
                   <button
@@ -1344,6 +1575,161 @@ export function HostApp() {
           )
         )}
       </main>
+
+      {/* Emergency Alert Sheet (P0 #3) */}
+      {emergencySheetOpen && (
+        <div role="dialog" aria-modal="true" className="fixed inset-0 bg-black/50 flex items-end sm:items-center justify-center p-4 z-50">
+          <div className="w-full max-w-sm bg-surface border border-danger rounded-card p-5 shadow-soft space-y-4">
+            <h2 className="text-base font-bold text-danger flex items-center gap-2">
+              <ShieldAlert className="w-5 h-5" />
+              <span>Emergency Alert</span>
+            </h2>
+            {settings?.first_aid_contact && (
+              <a
+                href={"tel:" + settings.first_aid_contact}
+                className="w-full h-12 rounded-card bg-success text-white font-semibold flex items-center justify-center gap-2 text-sm"
+              >
+                <Phone className="w-4 h-4" />
+                <span>Call First Aid: {settings.first_aid_contact}</span>
+              </a>
+            )}
+            <textarea
+              rows={2}
+              value={emergencyText}
+              onChange={(e) => setEmergencyText(e.target.value)}
+              placeholder="Describe emergency (optional)"
+              className="w-full p-2.5 rounded-card border border-border bg-bg text-sm"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setEmergencySheetOpen(false)}
+                className="h-11 px-4 rounded-card border border-border text-sm"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  await handleSendIncident("emergency", emergencyText.trim() || "Emergency reported at Station " + session.station_id);
+                  setEmergencyText("");
+                  setEmergencySheetOpen(false);
+                }}
+                className="h-11 px-4 rounded-card bg-danger text-white text-sm font-semibold"
+              >
+                Send alert
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Need Help Sheet (P0 #3) */}
+      {helpSheetOpen && (
+        <div role="dialog" aria-modal="true" className="fixed inset-0 bg-black/40 flex items-end sm:items-center justify-center p-4 z-50">
+          <div className="w-full max-w-sm bg-surface border border-border rounded-card p-5 shadow-soft space-y-3">
+            <h2 className="text-base font-semibold">Need help (non-emergency)</h2>
+            <div className="grid grid-cols-2 gap-2">
+              {["Supplies/refill", "Rule question", "Prop issue", "Crowd/traffic", "Other"].map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  onClick={() => setHelpReason(r)}
+                  className={
+                    "h-10 px-2 rounded-card border text-xs font-medium " +
+                    (helpReason === r ? "bg-accent text-white border-accent" : "border-border bg-bg")
+                  }
+                >
+                  {r}
+                </button>
+              ))}
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setHelpSheetOpen(false)} className="h-10 px-4 rounded-card border border-border text-sm">
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  await handleSendIncident("help", helpReason);
+                  setHelpSheetOpen(false);
+                }}
+                className="h-10 px-4 rounded-card bg-accent text-white text-sm font-semibold"
+              >
+                Notify Hub &amp; Floater
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Pause Station Sheet (P0 #5) */}
+      {pauseSheetOpen && (
+        <div role="dialog" aria-modal="true" className="fixed inset-0 bg-black/40 flex items-end sm:items-center justify-center p-4 z-50">
+          <div className="w-full max-w-sm bg-surface border border-border rounded-card p-5 shadow-soft space-y-3">
+            <h2 className="text-base font-semibold">Pause Station {session.station_id}</h2>
+            <div className="grid grid-cols-2 gap-2">
+              {["equipment", "refill", "break", "other"].map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  onClick={() => setPauseReason(r)}
+                  className={
+                    "h-10 px-2 rounded-card border text-xs font-medium capitalize " +
+                    (pauseReason === r ? "bg-warning text-white border-warning" : "border-border bg-bg")
+                  }
+                >
+                  {r}
+                </button>
+              ))}
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setPauseSheetOpen(false)} className="h-10 px-4 rounded-card border border-border text-sm">
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleTogglePause("paused", pauseReason)}
+                className="h-10 px-4 rounded-card bg-warning text-white text-sm font-semibold"
+              >
+                Pause station
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Equipment Issue Sheet (P0 #7) */}
+      {equipSheetOpen && (
+        <div role="dialog" aria-modal="true" className="fixed inset-0 bg-black/40 flex items-end sm:items-center justify-center p-4 z-50">
+          <div className="w-full max-w-sm bg-surface border border-border rounded-card p-5 shadow-soft space-y-3">
+            <h2 className="text-base font-semibold">Equipment Issue</h2>
+            <input
+              type="text"
+              value={equipNote}
+              onChange={(e) => setEquipNote(e.target.value)}
+              placeholder="What failed? (sent to Hub for rerun approval)"
+              className="w-full h-11 px-3 rounded-card border border-border bg-bg text-sm"
+            />
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setEquipSheetOpen(false)} className="h-10 px-4 rounded-card border border-border text-sm">
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={!equipNote.trim()}
+                onClick={async () => {
+                  await handleSendIncident("equipment", equipNote.trim());
+                  setEquipSheetOpen(false);
+                }}
+                className="h-10 px-4 rounded-card bg-warning text-white text-sm font-semibold disabled:opacity-40"
+              >
+                Submit issue
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

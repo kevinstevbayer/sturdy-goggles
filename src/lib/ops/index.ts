@@ -1,11 +1,11 @@
 import {
   deriveStationState,
+  getEffectiveRoute,
   getExpectedNextStation,
-  getRouteOrder,
   type ResetLogInput,
   type StationBoardState
 } from "@/lib/reset";
-import type { AttemptRow, StationConfig, TeamRow } from "@/lib/types/domain";
+import type { AttemptRow, StationAdminStateRow, StationConfig, TeamRow } from "@/lib/types/domain";
 
 export interface InboundEntry {
   team_id: string;
@@ -19,6 +19,8 @@ export interface StationBoardCard {
   station_id: number;
   name: string;
   state: StationBoardState;
+  admin_state: "open" | "paused" | "closed";
+  admin_reason: string | null;
   active_team_number: number | null;
   in_play_elapsed_s: number | null;
   cap_s: number;
@@ -35,7 +37,10 @@ export type AlertCode =
   | "wrong_station_scan"
   | "team_overdue_240s"
   | "attempt_over_cap_10s"
-  | "missing_finish";
+  | "missing_finish"
+  | "station_paused"
+  | "cutoff_warning"
+  | "cutoff_reached";
 
 export interface OpsAlert {
   id: string;
@@ -62,6 +67,8 @@ export interface OpsBoardSnapshot {
   alerts: OpsAlert[];
   routes: DispatchRouteCard[];
   suggested_team: TeamRow | null;
+  launches_blocked_reason: string | null;
+  cutoff_warning_mins: number | null;
 }
 
 export function computeOpsBoard(params: {
@@ -72,11 +79,29 @@ export function computeOpsBoard(params: {
   activeStationIds: Set<number>;
   walkTimeS: number;
   nowMs: number;
+  stationAdminStates?: StationAdminStateRow[];
+  holdLaunches?: boolean;
+  holdReason?: string | null;
+  cutoffAtIso?: string | null;
 }): OpsBoardSnapshot {
-  const { stations, teams, attempts, resets, activeStationIds, walkTimeS, nowMs } = params;
+  const {
+    stations,
+    teams,
+    attempts,
+    resets,
+    activeStationIds,
+    walkTimeS,
+    nowMs,
+    stationAdminStates = [],
+    holdLaunches = false,
+    holdReason = null,
+    cutoffAtIso = null
+  } = params;
+
   const activeTeams = teams.filter((tm) => !tm.withdrawn);
   const teamById = new Map(activeTeams.map((tm) => [tm.id, tm]));
   const liveAttempts = attempts.filter((a) => !a.voided && !a.practice && teamById.has(a.team_id));
+  const adminByStation = new Map(stationAdminStates.map((s) => [s.station_id, s]));
 
   const inboundByStation = new Map<number, InboundEntry[]>();
   for (const st of stations) {
@@ -84,6 +109,44 @@ export function computeOpsBoard(params: {
   }
 
   const alerts: OpsAlert[] = [];
+
+  let cutoffBlocked = false;
+  let cutoffWarningMins: number | null = null;
+  if (cutoffAtIso) {
+    const cutoffMs = Date.parse(cutoffAtIso);
+    if (!Number.isNaN(cutoffMs)) {
+      const remMs = cutoffMs - nowMs;
+      if (remMs <= 0) {
+        cutoffBlocked = true;
+        alerts.push({
+          id: "cutoff_reached",
+          code: "cutoff_reached",
+          severity: "danger",
+          station_id: null,
+          team_number: null,
+          label: "Cutoff reached",
+          detail: "Launches blocked past event cutoff time"
+        });
+      } else if (remMs <= 10 * 60_000) {
+        cutoffWarningMins = Math.ceil(remMs / 60_000);
+        alerts.push({
+          id: "cutoff_warning",
+          code: "cutoff_warning",
+          severity: "warning",
+          station_id: null,
+          team_number: null,
+          label: "Cutoff in " + cutoffWarningMins + "m",
+          detail: "Event launch cutoff approaches in " + cutoffWarningMins + " minute(s)"
+        });
+      }
+    }
+  }
+
+  const launchesBlockedReason = holdLaunches
+    ? "Hold active" + (holdReason ? ": " + holdReason : "")
+    : cutoffBlocked
+      ? "Event cutoff reached"
+      : null;
 
   for (const team of activeTeams) {
     const teamAtts = liveAttempts.filter((a) => a.team_id === team.id);
@@ -109,7 +172,7 @@ export function computeOpsBoard(params: {
     }
 
     const playedIds = scoredAtts.map((a) => a.station_id);
-    const expectedNext = getExpectedNextStation(team.route, playedIds);
+    const expectedNext = getExpectedNextStation(team.route, playedIds, team.route_override);
 
     if (activeAtt) {
       if (expectedNext !== null && activeAtt.station_id !== expectedNext) {
@@ -141,7 +204,6 @@ export function computeOpsBoard(params: {
     const lastEndedMs = Date.parse(lastScored.ended_at ?? lastScored.scored_at ?? lastScored.arrived_at);
     if (Number.isNaN(lastEndedMs)) continue;
 
-    // P1 #8: Use route-based next unplayed station so off-route redirected teams stay tracked
     const nextStationId = expectedNext;
     const etaMs = lastEndedMs + walkTimeS * 1000;
     const bucket = inboundByStation.get(nextStationId);
@@ -180,6 +242,22 @@ export function computeOpsBoard(params: {
   }
 
   const stationCards: StationBoardCard[] = stations.map((st) => {
+    const adminRow = adminByStation.get(st.id);
+    const adminState = adminRow?.state ?? "open";
+    const adminReason = adminRow?.reason ?? null;
+
+    if (adminState !== "open") {
+      alerts.push({
+        id: "station_paused_" + st.id,
+        code: "station_paused",
+        severity: adminState === "closed" ? "danger" : "warning",
+        station_id: st.id,
+        team_number: null,
+        label: "Stn " + st.id + " " + adminState,
+        detail: "Station " + st.id + " (" + st.name + ") is " + adminState + (adminReason ? ": " + adminReason : "")
+      });
+    }
+
     const stAtts = liveAttempts.filter((a) => a.station_id === st.id);
     const activeAtt = stAtts.find((a) => a.state !== "scored") ?? null;
     const scoredAtts = stAtts
@@ -275,7 +353,13 @@ export function computeOpsBoard(params: {
     }
 
     const hasInboundWithinEta = inbound.some((inb) => inb.eta_ms <= nowMs + walkTimeS * 1000);
-    const safeToLaunch = state === "ready" && !resetPending && !hasInboundWithinEta;
+    const safeToLaunch =
+      adminState === "open" &&
+      !holdLaunches &&
+      !cutoffBlocked &&
+      state === "ready" &&
+      !resetPending &&
+      !hasInboundWithinEta;
 
     const activeTeam = activeAtt ? teamById.get(activeAtt.team_id) : null;
 
@@ -283,6 +367,8 @@ export function computeOpsBoard(params: {
       station_id: st.id,
       name: st.name,
       state,
+      admin_state: adminState,
+      admin_reason: adminReason,
       active_team_number: activeTeam?.number ?? null,
       in_play_elapsed_s: inPlayElapsedS,
       cap_s: st.cap_s,
@@ -297,10 +383,14 @@ export function computeOpsBoard(params: {
   const cardByStation = new Map(stationCards.map((c) => [c.station_id, c]));
 
   const routes: DispatchRouteCard[] = Array.from({ length: 7 }, (_, route) => {
-    const firstStationId = getRouteOrder(route)[0]!;
+    const firstStationId = getEffectiveRoute(route)[0]!;
     const card = cardByStation.get(firstStationId);
     const waiting = activeTeams
-      .filter((tm) => tm.route === route && tm.checked_in_at !== null && tm.started_at === null)
+      .filter((tm) => {
+        if (tm.checked_in_at === null || tm.started_at !== null) return false;
+        const effFirst = getEffectiveRoute(tm.route, tm.route_override)[0];
+        return effFirst === firstStationId;
+      })
       .sort((a, b) => a.number - b.number);
 
     return {
@@ -323,6 +413,8 @@ export function computeOpsBoard(params: {
     stations: stationCards,
     alerts,
     routes,
-    suggested_team: safeWaiting[0] ?? null
+    suggested_team: safeWaiting[0] ?? null,
+    launches_blocked_reason: launchesBlockedReason,
+    cutoff_warning_mins: cutoffWarningMins
   };
 }
