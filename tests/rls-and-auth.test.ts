@@ -298,4 +298,63 @@ describe.skipIf(!hasEnv)("Phase 1 RLS, Auth & Practice Guard Integration", () =>
     const { data: remaining } = await admin.from("teams").select("id").eq("id", tempTeamId);
     expect(remaining ?? []).toHaveLength(0);
   });
+
+  it("enforces Phase A RLS: hosts cannot read heartbeats or hub_notes and can only pause own station", async () => {
+    const { data: hb } = await st1Client.from("device_heartbeats").select("session_id");
+    expect(hb ?? []).toHaveLength(0);
+
+    const { data: notes } = await st1Client.from("hub_notes").select("id");
+    expect(notes ?? []).toHaveLength(0);
+
+    // Station 1 host cannot pause Station 2
+    const { data: badPause } = await st1Client
+      .from("station_admin_state")
+      .update({ state: "paused", reason: "test", updated_by: "station_1" })
+      .eq("station_id", 2)
+      .select("station_id");
+    expect(badPause ?? []).toHaveLength(0);
+
+    // Station 1 host can pause own station and reopen
+    const { error: okPause } = await st1Client
+      .from("station_admin_state")
+      .update({ state: "paused", reason: "refill", updated_by: "station_1" })
+      .eq("station_id", 1);
+    expect(okPause).toBeNull();
+
+    await st1Client
+      .from("station_admin_state")
+      .update({ state: "open", reason: null, updated_by: "station_1" })
+      .eq("station_id", 1);
+  });
+
+  it("enforces single-use rotating refresh tokens in auth-session", async () => {
+    const fnUrl = SUPABASE_URL + "/functions/v1/auth-session";
+    const loginRes = await fetch(fnUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: ANON_KEY },
+      body: JSON.stringify({ action: "login", pin: "888888" })
+    });
+    expect(loginRes.status).toBe(200);
+    const loginBody = (await loginRes.json()) as { refresh_token?: string };
+    expect(loginBody.refresh_token).toBeTruthy();
+
+    // First refresh succeeds and returns a new refresh_token
+    const r1 = await fetch(fnUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: ANON_KEY },
+      body: JSON.stringify({ action: "refresh", refresh_token: loginBody.refresh_token })
+    });
+    expect(r1.status).toBe(200);
+    const r1Body = (await r1.json()) as { refresh_token?: string };
+    expect(r1Body.refresh_token).toBeTruthy();
+    expect(r1Body.refresh_token).not.toBe(loginBody.refresh_token);
+
+    // Reusing the old refresh_token must fail (401)
+    const replay = await fetch(fnUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: ANON_KEY },
+      body: JSON.stringify({ action: "refresh", refresh_token: loginBody.refresh_token })
+    });
+    expect(replay.status).toBe(401);
+  });
 });

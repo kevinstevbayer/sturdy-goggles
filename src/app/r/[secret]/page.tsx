@@ -32,6 +32,10 @@ export default function RoleLinkExchangePage() {
         const role = res.data.role as AppRole;
         saveSession({
           access_token: String(res.data.access_token),
+          refresh_token: typeof res.data.refresh_token === "string" ? res.data.refresh_token : null,
+          issued_at_ms: typeof res.data.issued_at_ms === "number" ? res.data.issued_at_ms : Date.now(),
+          expires_at_ms:
+            typeof res.data.expires_at_ms === "number" ? res.data.expires_at_ms : Date.now() + 3600_000,
           role,
           station_id: (res.data.station_id as number | null) ?? null,
           session_id: String(res.data.session_id)

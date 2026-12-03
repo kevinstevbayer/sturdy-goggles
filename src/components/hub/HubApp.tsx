@@ -48,6 +48,10 @@ import { HubDispatchTab } from "@/components/hub/HubDispatchTab";
 import { HubExportTab } from "@/components/hub/HubExportTab";
 import { HubRolesTab } from "@/components/hub/HubRolesTab";
 import { HubStationsTab } from "@/components/hub/HubStationsTab";
+import { BrandMark } from "@/components/ui/BrandMark";
+import { ExperienceToggle } from "@/components/ui/ExperienceToggle";
+import { SessionBanners } from "@/components/ui/SessionBanners";
+import { useDeviceHealth } from "@/lib/ops/useDeviceHealth";
 
 type HubTab =
   | "leaderboard"
@@ -114,6 +118,16 @@ export function HubApp() {
   const [maxTeamsInput, setMaxTeamsInput] = useState("30");
   const [walkTimeInput, setWalkTimeInput] = useState("30");
   const [settingsSavedMsg, setSettingsSavedMsg] = useState<string | null>(null);
+  const [eventNameInput, setEventNameInput] = useState("Treasure Hunt 2027");
+  const [scriptureTextInput, setScriptureTextInput] = useState("");
+  const [scriptureRefInput, setScriptureRefInput] = useState("Hebrews 12:1");
+  const [scriptureTransInput, setScriptureTransInput] = useState("WEB");
+
+  const { staleVersion, sessionExpiring, clearSessionExpiring } = useDeviceHealth({
+    session,
+    clockOffsetMs: 0,
+    onSessionRenewed: (next) => setSession(next)
+  });
 
   const loadAll = async (s: RoleSession) => {
     const supabase = getSupabaseClient(s);
@@ -157,6 +171,10 @@ export function HubApp() {
       setSettings(es);
       setMaxTeamsInput(String(es.max_teams));
       setWalkTimeInput(String(es.walk_time_s));
+      if (es.event_name) setEventNameInput(es.event_name);
+      if (es.scripture_text) setScriptureTextInput(es.scripture_text);
+      if (es.scripture_ref) setScriptureRefInput(es.scripture_ref);
+      if (es.scripture_translation) setScriptureTransInput(es.scripture_translation);
     }
     if (audRes.data) setAuditLog(audRes.data as AuditLogRow[]);
   };
@@ -509,8 +527,23 @@ export function HubApp() {
     <div className="min-h-[100dvh] flex flex-col lg:flex-row bg-bg">
       {/* Desktop sidebar */}
       <aside className="hidden lg:flex lg:w-56 flex-col border-r border-border bg-surface p-3 gap-1 shrink-0">
-        <div className="px-3 py-2 flex items-center justify-between">
-          <span className="font-semibold text-sm">{t("app.title")} · Hub</span>
+        <div className="px-3 py-2 space-y-2">
+          <div className="flex items-center justify-between gap-1">
+            <BrandMark eventName={settings?.event_name} size="sm" />
+            <span
+              className={
+                "px-2 py-0.5 rounded text-[11px] font-semibold shrink-0 " +
+                (settings?.event_state === "live"
+                  ? "bg-success/15 text-success"
+                  : "bg-warning/15 text-warning")
+              }
+            >
+              {settings?.event_state?.toUpperCase() ?? "PRACTICE"}
+            </span>
+          </div>
+          <ExperienceToggle compact />
+        </div>
+        <div className="hidden">
           <span
             className={
               "px-2 py-0.5 rounded text-[11px] font-semibold " +
@@ -554,6 +587,14 @@ export function HubApp() {
       </aside>
 
       <div className="flex-1 min-w-0 flex flex-col pb-20 lg:pb-0">
+        <SessionBanners
+          staleVersion={staleVersion}
+          sessionExpiring={sessionExpiring}
+          onReauthed={(next) => {
+            clearSessionExpiring();
+            setSession(next);
+          }}
+        />
         {tab === "leaderboard" && (
           <div className="p-4 lg:p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1071,6 +1112,75 @@ export function HubApp() {
                   className="h-10 px-4 rounded-card border border-border bg-bg text-xs font-semibold"
                 >
                   {t("common.save")}
+                </button>
+              </form>
+
+              {/* Experience mode & Event identity / Scripture (presenter & certificates only) */}
+              <div className="pt-3 border-t border-border flex items-center justify-between">
+                <span className="font-medium">Experience mode</span>
+                <ExperienceToggle />
+              </div>
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void handleSettingPatch(
+                    {
+                      event_name: eventNameInput,
+                      scripture_text: scriptureTextInput,
+                      scripture_ref: scriptureRefInput,
+                      scripture_translation: scriptureTransInput
+                    },
+                    "hub_update_identity_and_scripture"
+                  );
+                }}
+                className="pt-3 border-t border-border space-y-3"
+              >
+                <label className="block">
+                  <span className="text-xs font-semibold text-muted">Event name</span>
+                  <input
+                    type="text"
+                    value={eventNameInput}
+                    onChange={(e) => setEventNameInput(e.target.value)}
+                    className="mt-1 w-full h-10 px-3 rounded-card border border-border bg-bg"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-semibold text-muted">
+                    Scripture text (Presenter &amp; Certificates only)
+                  </span>
+                  <textarea
+                    rows={2}
+                    value={scriptureTextInput}
+                    onChange={(e) => setScriptureTextInput(e.target.value)}
+                    className="mt-1 w-full p-2.5 rounded-card border border-border bg-bg text-sm"
+                  />
+                </label>
+                <div className="grid grid-cols-2 gap-3">
+                  <label className="block">
+                    <span className="text-xs font-semibold text-muted">Reference</span>
+                    <input
+                      type="text"
+                      value={scriptureRefInput}
+                      onChange={(e) => setScriptureRefInput(e.target.value)}
+                      className="mt-1 w-full h-10 px-3 rounded-card border border-border bg-bg"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-semibold text-muted">Translation</span>
+                    <input
+                      type="text"
+                      value={scriptureTransInput}
+                      onChange={(e) => setScriptureTransInput(e.target.value)}
+                      className="mt-1 w-full h-10 px-3 rounded-card border border-border bg-bg"
+                    />
+                  </label>
+                </div>
+                <button
+                  type="submit"
+                  className="h-10 px-4 rounded-card border border-border bg-bg text-xs font-semibold"
+                >
+                  Save identity &amp; scripture
                 </button>
               </form>
             </div>

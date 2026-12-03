@@ -9,6 +9,7 @@ import { getRouteOrder } from "@/lib/reset";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import type { TeamRow } from "@/lib/types/domain";
 import { QrCodeSvg } from "@/components/qr/QrCodeSvg";
+import { BrandMark } from "@/components/ui/BrandMark";
 
 export default function PrintCardsPage() {
   const router = useRouter();
@@ -61,6 +62,7 @@ export default function PrintCardsPage() {
               className="bg-surface border border-border rounded-card p-4 flex items-center justify-between gap-3 break-inside-avoid print:border-black"
             >
               <div className="space-y-1 min-w-0">
+                <BrandMark size="sm" />
                 <p className="text-2xl font-bold tabular-nums">Team #{tm.number}</p>
                 <p className="text-sm font-medium truncate">{tm.church}</p>
                 <p className="text-xs font-semibold text-accent">Route {routeLetter}</p>

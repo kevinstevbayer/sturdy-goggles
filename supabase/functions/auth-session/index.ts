@@ -1,7 +1,7 @@
-// Supabase Edge Function (Deno): Role Link / PIN / Takeover QR -> 12h Signed JWT
-// Enforces cryptographic Hub JWT verification on all admin actions, single active
-// device per role, takeover blocking during active 'started' attempts, and
-// immediate session revocation.
+// Supabase Edge Function (Deno): Role Link / PIN / Takeover QR / Refresh
+// - Access JWT: 60 minutes (HS256)
+// - Refresh token: 24 hours, single-use and rotating, SHA-256 hashed in role_sessions
+// - Revoked on device takeover and credential regeneration
 
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.46.1";
 import { jwtVerify, SignJWT } from "https://esm.sh/jose@5.9.6";
@@ -13,6 +13,9 @@ const JWT_SECRET =
   Deno.env.get("SUPABASE_JWT_SECRET") ??
   Deno.env.get("JWT_SECRET") ??
   "";
+
+const ACCESS_TTL_SEC = 60 * 60; // 60 minutes
+const REFRESH_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -52,11 +55,12 @@ async function mintRoleJwt(params: {
   role: string;
   station_id: number | null;
   session_id: string;
-}): Promise<string> {
+}): Promise<{ token: string; issuedAtMs: number; expiresAtMs: number }> {
   const nowSec = Math.floor(Date.now() / 1000);
+  const expSec = nowSec + ACCESS_TTL_SEC;
   const key = new TextEncoder().encode(JWT_SECRET);
 
-  return await new SignJWT({
+  const token = await new SignJWT({
     aud: "authenticated",
     role: "authenticated",
     app_role: params.role,
@@ -66,8 +70,10 @@ async function mintRoleJwt(params: {
   })
     .setProtectedHeader({ alg: "HS256", typ: "JWT" })
     .setIssuedAt(nowSec)
-    .setExpirationTime(nowSec + 12 * 60 * 60)
+    .setExpirationTime(expSec)
     .sign(key);
+
+  return { token, issuedAtMs: nowSec * 1000, expiresAtMs: expSec * 1000 };
 }
 
 async function verifyHubCaller(
@@ -75,24 +81,16 @@ async function verifyHubCaller(
   supabase: SupabaseClient
 ): Promise<{ ok: true; sessionId: string } | { ok: false }> {
   const authHeader = req.headers.get("authorization") ?? "";
-  if (!authHeader.startsWith("Bearer ")) {
-    return { ok: false };
-  }
-
+  if (!authHeader.startsWith("Bearer ")) return { ok: false };
   const token = authHeader.slice("Bearer ".length).trim();
-  if (!token) {
-    return { ok: false };
-  }
+  if (!token) return { ok: false };
 
   try {
     const key = new TextEncoder().encode(JWT_SECRET);
     const { payload } = await jwtVerify(token, key, { algorithms: ["HS256"] });
     const appRole = typeof payload.app_role === "string" ? payload.app_role : null;
     const sessionId = typeof payload.session_id === "string" ? payload.session_id : null;
-
-    if (appRole !== "hub" || !sessionId) {
-      return { ok: false };
-    }
+    if (appRole !== "hub" || !sessionId) return { ok: false };
 
     const { data: activeSession } = await supabase
       .from("role_sessions")
@@ -102,26 +100,16 @@ async function verifyHubCaller(
       .is("revoked_at", null)
       .maybeSingle();
 
-    if (!activeSession) {
-      return { ok: false };
-    }
-
-    return { ok: true, sessionId };
+    return activeSession ? { ok: true, sessionId } : { ok: false };
   } catch {
     return { ok: false };
   }
 }
 
 Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") {
-    return new Response("ok", { headers: corsHeaders });
-  }
-  if (req.method !== "POST") {
-    return jsonResponse({ error: "METHOD_NOT_ALLOWED" }, 405);
-  }
-  if (!JWT_SECRET) {
-    return jsonResponse({ error: "SERVER_MISCONFIGURED_JWT_SECRET" }, 500);
-  }
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (req.method !== "POST") return jsonResponse({ error: "METHOD_NOT_ALLOWED" }, 405);
+  if (!JWT_SECRET) return jsonResponse({ error: "SERVER_MISCONFIGURED_JWT_SECRET" }, 500);
 
   const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, {
     auth: { persistSession: false, autoRefreshToken: false }
@@ -138,29 +126,92 @@ Deno.serve(async (req: Request) => {
   const ipRaw = req.headers.get("x-forwarded-for") ?? "unknown";
   const ipHash = await sha256Hex(ipRaw);
 
+  // ---------------------------------------------------------------------------
+  // ACTION: refresh (Single-use rotating 24h refresh token -> fresh 60m JWT)
+  // ---------------------------------------------------------------------------
+  if (action === "refresh") {
+    const rawRefresh = typeof payload.refresh_token === "string" ? payload.refresh_token.trim() : "";
+    if (!rawRefresh) {
+      return jsonResponse({ error: "REFRESH_TOKEN_REQUIRED" }, 401);
+    }
+
+    const tokenHash = await sha256Hex(rawRefresh);
+    const { data: sess } = await supabase
+      .from("role_sessions")
+      .select("session_id, role, station_id, revoked_at, refresh_expires_at")
+      .eq("refresh_token_hash", tokenHash)
+      .maybeSingle();
+
+    if (
+      !sess ||
+      sess.revoked_at !== null ||
+      !sess.refresh_expires_at ||
+      Date.parse(sess.refresh_expires_at) < Date.now()
+    ) {
+      return jsonResponse({ error: "INVALID_OR_EXPIRED_REFRESH_TOKEN" }, 401);
+    }
+
+    // Rotate refresh token atomically (single-use: match old hash in WHERE)
+    const nextRefresh = randomSecret(40);
+    const nextRefreshHash = await sha256Hex(nextRefresh);
+    const nextRefreshExpires = new Date(Date.now() + REFRESH_TTL_MS).toISOString();
+
+    const { data: rotated, error: rotErr } = await supabase
+      .from("role_sessions")
+      .update({
+        refresh_token_hash: nextRefreshHash,
+        refresh_expires_at: nextRefreshExpires
+      })
+      .eq("session_id", sess.session_id)
+      .eq("refresh_token_hash", tokenHash)
+      .is("revoked_at", null)
+      .select("session_id")
+      .maybeSingle();
+
+    if (rotErr || !rotated) {
+      return jsonResponse({ error: "REFRESH_TOKEN_ALREADY_USED" }, 401);
+    }
+
+    const minted = await mintRoleJwt({
+      role: sess.role,
+      station_id: sess.station_id,
+      session_id: sess.session_id
+    });
+
+    return jsonResponse({
+      access_token: minted.token,
+      issued_at_ms: minted.issuedAtMs,
+      expires_at_ms: minted.expiresAtMs,
+      refresh_token: nextRefresh,
+      role: sess.role,
+      station_id: sess.station_id,
+      session_id: sess.session_id
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // ACTION: list_roles (Verified Hub JWT required)
+  // ---------------------------------------------------------------------------
   if (action === "list_roles") {
     const hub = await verifyHubCaller(req, supabase);
-    if (!hub.ok) {
-      return jsonResponse({ error: "HUB_AUTH_REQUIRED" }, 403);
-    }
+    if (!hub.ok) return jsonResponse({ error: "HUB_AUTH_REQUIRED" }, 403);
 
     const { data, error } = await supabase
       .from("role_credentials")
       .select("role, station_id, secret_token, pin_code")
       .order("role", { ascending: true });
 
-    if (error) {
-      return jsonResponse({ error: "LIST_ROLES_FAILED", detail: error.message }, 500);
-    }
+    if (error) return jsonResponse({ error: "LIST_ROLES_FAILED", detail: error.message }, 500);
     return jsonResponse({ roles: data ?? [] });
   }
 
+  // ---------------------------------------------------------------------------
+  // ACTION: create_takeover (Verified Hub JWT required)
+  // ---------------------------------------------------------------------------
   if (action === "create_takeover") {
     const hub = await verifyHubCaller(req, supabase);
     const targetRole = String(payload.target_role ?? "");
-    if (!hub.ok || !targetRole) {
-      return jsonResponse({ error: "HUB_AUTH_REQUIRED" }, 403);
-    }
+    if (!hub.ok || !targetRole) return jsonResponse({ error: "HUB_AUTH_REQUIRED" }, 403);
 
     const { data: cred } = await supabase
       .from("role_credentials")
@@ -168,9 +219,7 @@ Deno.serve(async (req: Request) => {
       .eq("role", targetRole)
       .maybeSingle();
 
-    if (!cred) {
-      return jsonResponse({ error: "ROLE_NOT_FOUND" }, 404);
-    }
+    if (!cred) return jsonResponse({ error: "ROLE_NOT_FOUND" }, 404);
 
     const token = randomSecret(20);
     const { error: insErr } = await supabase.from("takeover_tokens").insert({
@@ -179,41 +228,34 @@ Deno.serve(async (req: Request) => {
       station_id: cred.station_id
     });
 
-    if (insErr) {
-      return jsonResponse({ error: "TAKEOVER_CREATE_FAILED", detail: insErr.message }, 500);
-    }
-
+    if (insErr) return jsonResponse({ error: "TAKEOVER_CREATE_FAILED", detail: insErr.message }, 500);
     return jsonResponse({ token, role: cred.role });
   }
 
+  // ---------------------------------------------------------------------------
+  // ACTION: regenerate (Verified Hub JWT required; rotates secret & PIN + revokes)
+  // ---------------------------------------------------------------------------
   if (action === "regenerate") {
     const hub = await verifyHubCaller(req, supabase);
     const targetRole = String(payload.target_role ?? "");
-    if (!hub.ok || !targetRole) {
-      return jsonResponse({ error: "HUB_AUTH_REQUIRED" }, 403);
-    }
+    if (!hub.ok || !targetRole) return jsonResponse({ error: "HUB_AUTH_REQUIRED" }, 403);
 
     const newSecret = randomSecret(24);
     const newPin = randomPin();
 
     const { error: updErr } = await supabase
       .from("role_credentials")
-      .update({
-        secret_token: newSecret,
-        pin_code: newPin,
-        updated_at: new Date().toISOString()
-      })
+      .update({ secret_token: newSecret, pin_code: newPin, updated_at: new Date().toISOString() })
       .eq("role", targetRole);
 
-    if (updErr) {
-      return jsonResponse({ error: "REGENERATE_FAILED", detail: updErr.message }, 400);
-    }
+    if (updErr) return jsonResponse({ error: "REGENERATE_FAILED", detail: updErr.message }, 400);
 
     await supabase
       .from("role_sessions")
       .update({
         revoked_at: new Date().toISOString(),
-        revoked_reason: "credentials_regenerated"
+        revoked_reason: "credentials_regenerated",
+        refresh_token_hash: null
       })
       .eq("role", targetRole)
       .is("revoked_at", null);
@@ -221,6 +263,9 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ role: targetRole, secret_token: newSecret, pin_code: newPin });
   }
 
+  // ---------------------------------------------------------------------------
+  // ACTION: login (via secret link, 6-digit PIN, or 2-minute takeover QR)
+  // ---------------------------------------------------------------------------
   const secret = typeof payload.secret === "string" ? payload.secret.trim() : null;
   const pin = typeof payload.pin === "string" ? payload.pin.trim() : null;
   let takeoverToken =
@@ -233,9 +278,7 @@ Deno.serve(async (req: Request) => {
   let hubOverrideAuthorized = false;
   if (hubOverrideRequested) {
     const hub = await verifyHubCaller(req, supabase);
-    if (!hub.ok) {
-      return jsonResponse({ error: "HUB_AUTH_REQUIRED" }, 403);
-    }
+    if (!hub.ok) return jsonResponse({ error: "HUB_AUTH_REQUIRED" }, 403);
     hubOverrideAuthorized = true;
   }
 
@@ -299,9 +342,7 @@ Deno.serve(async (req: Request) => {
     matchedRole = cred;
   }
 
-  if (!matchedRole) {
-    return jsonResponse({ error: "INVALID_CREDENTIALS" }, 401);
-  }
+  if (!matchedRole) return jsonResponse({ error: "INVALID_CREDENTIALS" }, 401);
 
   const { data: activeSessions } = await supabase
     .from("role_sessions")
@@ -341,16 +382,26 @@ Deno.serve(async (req: Request) => {
   if (hasActiveDevice) {
     await supabase
       .from("role_sessions")
-      .update({ revoked_at: new Date().toISOString(), revoked_reason: "device_takeover" })
+      .update({
+        revoked_at: new Date().toISOString(),
+        revoked_reason: "device_takeover",
+        refresh_token_hash: null
+      })
       .eq("role", matchedRole.role)
       .is("revoked_at", null);
   }
+
+  const refreshToken = randomSecret(40);
+  const refreshTokenHash = await sha256Hex(refreshToken);
+  const refreshExpiresAt = new Date(Date.now() + REFRESH_TTL_MS).toISOString();
 
   const { data: createdSession, error: sessErr } = await supabase
     .from("role_sessions")
     .insert({
       role: matchedRole.role,
-      station_id: matchedRole.station_id
+      station_id: matchedRole.station_id,
+      refresh_token_hash: refreshTokenHash,
+      refresh_expires_at: refreshExpiresAt
     })
     .select("session_id")
     .single();
@@ -359,14 +410,17 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ error: "SESSION_CREATE_FAILED" }, 500);
   }
 
-  const jwt = await mintRoleJwt({
+  const minted = await mintRoleJwt({
     role: matchedRole.role,
     station_id: matchedRole.station_id,
     session_id: createdSession.session_id
   });
 
   return jsonResponse({
-    access_token: jwt,
+    access_token: minted.token,
+    issued_at_ms: minted.issuedAtMs,
+    expires_at_ms: minted.expiresAtMs,
+    refresh_token: refreshToken,
     role: matchedRole.role,
     station_id: matchedRole.station_id,
     session_id: createdSession.session_id

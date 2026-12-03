@@ -43,6 +43,10 @@ import type {
 } from "@/lib/types/domain";
 import { QrScanner } from "@/components/qr/QrScanner";
 import { ResetPanel, type InboundTeamInfo } from "@/components/host/ResetPanel";
+import { BrandMark } from "@/components/ui/BrandMark";
+import { ExperienceToggle } from "@/components/ui/ExperienceToggle";
+import { SessionBanners } from "@/components/ui/SessionBanners";
+import { useDeviceHealth } from "@/lib/ops/useDeviceHealth";
 
 type HostPhase = "scan" | "ready" | "running" | "result" | "bonus" | "review" | "reset";
 
@@ -155,6 +159,12 @@ export function HostApp() {
 
   const capFiredRef = useRef(false);
   const wakeLockRef = useRef<WakeLockController | null>(null);
+
+  const { staleVersion, sessionExpiring, clearSessionExpiring } = useDeviceHealth({
+    session,
+    clockOffsetMs,
+    onSessionRenewed: (next) => setSession(next)
+  });
 
   useEffect(() => {
     lastSubmittedIdRef.current = lastSubmittedId;

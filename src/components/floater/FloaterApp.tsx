@@ -8,6 +8,10 @@ import { t } from "@/lib/i18n";
 import { computeOpsBoard } from "@/lib/ops";
 import type { ResetLogInput } from "@/lib/reset";
 import { getSupabaseClient } from "@/lib/supabase/client";
+import { BrandMark } from "@/components/ui/BrandMark";
+import { ExperienceToggle } from "@/components/ui/ExperienceToggle";
+import { SessionBanners } from "@/components/ui/SessionBanners";
+import { useDeviceHealth } from "@/lib/ops/useDeviceHealth";
 import type {
   AttemptRow,
   EventSettingsRow,
@@ -26,6 +30,11 @@ export function FloaterApp() {
   const [activeStationIds, setActiveStationIds] = useState<Set<number>>(new Set());
   const [settings, setSettings] = useState<EventSettingsRow | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const { staleVersion, sessionExpiring, clearSessionExpiring } = useDeviceHealth({
+    session,
+    clockOffsetMs: 0,
+    onSessionRenewed: (next) => setSession(next)
+  });
 
   useEffect(() => {
     const s = loadSession();
@@ -100,11 +109,24 @@ export function FloaterApp() {
 
   return (
     <div className="min-h-[100dvh] bg-bg flex flex-col">
-      <header className="safe-pt px-4 pb-3 border-b border-border bg-surface flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <Radio className="w-4 h-4 text-accent" />
-          <h1 className="text-base font-semibold">{t("floater.title")}</h1>
+      <SessionBanners
+        staleVersion={staleVersion}
+        sessionExpiring={sessionExpiring}
+        onReauthed={(next) => {
+          clearSessionExpiring();
+          setSession(next);
+        }}
+      />
+      <header className="safe-pt px-4 pb-3 border-b border-border bg-surface flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <BrandMark eventName={settings?.event_name} size="sm" />
+          <div className="flex items-center gap-1.5">
+            <Radio className="w-3.5 h-3.5 text-accent" />
+            <h1 className="text-sm font-semibold">{t("floater.title")}</h1>
+          </div>
         </div>
+        <div className="flex items-center gap-2">
+        <ExperienceToggle compact />
         <button
           type="button"
           onClick={() => {
@@ -116,6 +138,7 @@ export function FloaterApp() {
           <LogOut className="w-3.5 h-3.5" />
           <span>{t("common.sign_out")}</span>
         </button>
+        </div>
       </header>
 
       <main className="flex-1 p-4 max-w-2xl w-full mx-auto space-y-5 safe-pb">

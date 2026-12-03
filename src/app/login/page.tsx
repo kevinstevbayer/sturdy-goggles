@@ -2,14 +2,18 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { KeyRound } from "lucide-react";
+import { KeyRound, Sun } from "lucide-react";
+import { BrandMark } from "@/components/ui/BrandMark";
+import { ExperienceToggle } from "@/components/ui/ExperienceToggle";
 import { saveSession, routeForRole } from "@/lib/auth/session";
+import { t } from "@/lib/i18n";
+import { useThemeAndContrast } from "@/lib/motion";
 import { callAuthSession } from "@/lib/supabase/client";
 import type { AppRole } from "@/lib/types/domain";
-import { t } from "@/lib/i18n";
 
 export default function LoginPage() {
   const router = useRouter();
+  const { theme, contrast, setTheme, setContrast } = useThemeAndContrast();
   const [pin, setPin] = useState("");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -36,6 +40,10 @@ export default function LoginPage() {
       const role = res.data.role as AppRole;
       saveSession({
         access_token: String(res.data.access_token),
+        refresh_token: typeof res.data.refresh_token === "string" ? res.data.refresh_token : null,
+        issued_at_ms: typeof res.data.issued_at_ms === "number" ? res.data.issued_at_ms : Date.now(),
+        expires_at_ms:
+          typeof res.data.expires_at_ms === "number" ? res.data.expires_at_ms : Date.now() + 3600_000,
         role,
         station_id: (res.data.station_id as number | null) ?? null,
         session_id: String(res.data.session_id)
@@ -49,7 +57,12 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="min-h-[100dvh] flex items-center justify-center p-4 bg-bg">
+    <main className="min-h-[100dvh] flex flex-col items-center justify-center p-4 bg-bg gap-4">
+      <div className="w-full max-w-sm flex items-center justify-between gap-2">
+        <BrandMark size="md" />
+        <ExperienceToggle compact />
+      </div>
+
       <form
         onSubmit={handleSubmit}
         className="w-full max-w-sm bg-surface border border-border rounded-card p-6 shadow-soft space-y-4"
@@ -85,6 +98,39 @@ export default function LoginPage() {
           {t("auth.sign_in")}
         </button>
       </form>
+
+      <div className="w-full max-w-sm flex items-center justify-between gap-2 text-xs text-muted">
+        <div role="group" aria-label="Theme" className="inline-flex rounded-card border border-border bg-surface p-0.5">
+          {(["auto", "light", "dark"] as const).map((m) => (
+            <button
+              key={m}
+              type="button"
+              onClick={() => setTheme(m)}
+              className={
+                "px-2.5 py-1 rounded-[8px] capitalize font-medium " +
+                (theme === m ? "bg-accent text-white" : "text-muted")
+              }
+            >
+              {m}
+            </button>
+          ))}
+        </div>
+
+        <button
+          type="button"
+          aria-pressed={contrast === "high"}
+          onClick={() => setContrast(contrast === "high" ? "normal" : "high")}
+          className={
+            "h-8 px-2.5 rounded-card border inline-flex items-center gap-1.5 font-medium " +
+            (contrast === "high"
+              ? "border-accent bg-accent text-white"
+              : "border-border bg-surface text-muted")
+          }
+        >
+          <Sun className="w-3.5 h-3.5" />
+          <span>Sunlight</span>
+        </button>
+      </div>
     </main>
   );
 }

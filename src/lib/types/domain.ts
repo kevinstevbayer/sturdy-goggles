@@ -14,6 +14,9 @@ export interface RoleSession {
   role: AppRole;
   station_id: number | null;
   session_id: string;
+  refresh_token?: string | null;
+  issued_at_ms?: number | null;
+  expires_at_ms?: number | null;
 }
 
 export type WidgetKind = "stopwatch_progress" | "counter_countdown" | "hover_hold";
@@ -106,6 +109,14 @@ export interface EventSettingsRow {
   current_variant: string;
   variant_labels: string[];
   walk_time_s: number;
+  event_name?: string;
+  first_aid_contact?: string | null;
+  cutoff_at?: string | null;
+  hold_launches?: boolean;
+  hold_reason?: string | null;
+  scripture_text?: string;
+  scripture_ref?: string;
+  scripture_translation?: string;
   updated_at: string;
 }
 

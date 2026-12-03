@@ -12,10 +12,15 @@
   --color-success: #16A34A;
   --color-warning: #D97706;
   --color-danger: #DC2626;
+
+  --dur-fast: 120ms;
+  --dur-base: 220ms;
+  --dur-slow: 400ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --color-bg: #141210;
     --color-surface: #1C1917;
     --color-border: #292524;
@@ -26,6 +31,46 @@
     --color-warning: #F59E0B;
     --color-danger: #EF4444;
   }
+}
+
+html[data-theme="dark"] {
+  --color-bg: #141210;
+  --color-surface: #1C1917;
+  --color-border: #292524;
+  --color-text: #FAFAF9;
+  --color-muted: #A8A29E;
+  --color-accent: #6366F1;
+  --color-success: #22C55E;
+  --color-warning: #F59E0B;
+  --color-danger: #EF4444;
+}
+
+/* Sunlight mode (high contrast, +12.5% type scale, thicker focus rings) */
+html[data-contrast="high"] {
+  font-size: 112.5%;
+  --color-bg: #FFFFFF;
+  --color-surface: #FFFFFF;
+  --color-border: #1C1917;
+  --color-text: #000000;
+  --color-muted: #292524;
+  --color-accent: #312E81;
+  --color-success: #14532D;
+  --color-warning: #92400E;
+  --color-danger: #991B1B;
+}
+
+html[data-contrast="high"][data-theme="dark"] {
+  --color-bg: #000000;
+  --color-surface: #0A0A0A;
+  --color-border: #FFFFFF;
+  --color-text: #FFFFFF;
+  --color-muted: #E7E5E4;
+  --color-accent: #A5B4FC;
+}
+
+html[data-contrast="high"] :focus-visible {
+  outline: 3px solid var(--color-accent);
+  outline-offset: 2px;
 }
 
 html,
@@ -57,15 +102,32 @@ textarea {
   padding-top: max(12px, env(safe-area-inset-top));
 }
 
-* {
+/* Scoped transitions on interactive elements only (replaces global *) */
+button,
+a,
+input,
+select,
+textarea,
+[role="button"] {
   transition-property: background-color, border-color, color, opacity;
-  transition-duration: 150ms;
-  transition-timing-function: ease;
+  transition-duration: var(--dur-fast);
+  transition-timing-function: var(--ease-standard);
+}
+
+html[data-experience="basic"] *,
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0ms !important;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  * {
+  button,
+  a,
+  input,
+  select,
+  textarea,
+  [role="button"] {
     transition-duration: 0ms !important;
-    animation-duration: 0ms !important;
   }
 }

@@ -1,6 +1,6 @@
 {
   "name": "treasure-hunt-2027-ops",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run src/lib/scoring src/lib/timer src/lib/reset src/lib/ops src/lib/offline src/lib/export",
+    "test": "vitest run src/lib/scoring src/lib/timer src/lib/reset src/lib/ops src/lib/offline src/lib/export src/lib/motion src/lib/auth",
     "test:integration": "vitest run tests/rls-and-auth.test.ts",
     "test:all": "vitest run",
     "test:e2e": "playwright test"
@@ -17,8 +17,10 @@
     "@supabase/supabase-js": "^2.46.1",
     "@tanstack/react-table": "^8.20.5",
     "@zxing/browser": "^0.1.5",
+    "cmdk": "^1.1.1",
     "dexie": "^4.0.10",
     "lucide-react": "^0.454.0",
+    "motion": "^14.14.0",
     "next": "^15.0.3",
     "qrcode": "^1.5.4",
     "react": "^19.0.0",
