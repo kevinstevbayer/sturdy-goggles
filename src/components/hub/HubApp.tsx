@@ -24,7 +24,10 @@ import {
   Radio,
   Settings,
   Trash2,
+  ArrowDown,
+  ArrowUp,
   MessageSquarePlus,
+  MonitorPlay,
   Search,
   Trophy,
   Upload,
@@ -58,6 +61,7 @@ import { HubRolesTab } from "@/components/hub/HubRolesTab";
 import { HubStationsTab } from "@/components/hub/HubStationsTab";
 import { HubDevicesTab } from "@/components/hub/HubDevicesTab";
 import { HubCommandPalette } from "@/components/hub/HubCommandPalette";
+import { computeRankDelta, useLowEnd } from "@/lib/motion";
 import { CourseMap } from "@/components/ops/CourseMap";
 import { computeThroughputForecast, findPodiumTies, parseBulkTeamsCsv } from "@/lib/ops/forecast";
 import { offlineDb } from "@/lib/offline/db";
@@ -153,6 +157,9 @@ export function HubApp() {
   const [scriptureTextInput, setScriptureTextInput] = useState("");
   const [scriptureRefInput, setScriptureRefInput] = useState("Hebrews 12:1");
   const [scriptureTransInput, setScriptureTransInput] = useState("WEB");
+
+  const { lowEnd, override: lowEndOverride, setOverride: setLowEndOverride } = useLowEnd();
+  const prevRanksRef = useRef<Map<string, number>>(new Map());
 
   const { staleVersion, sessionExpiring, clearSessionExpiring } = useDeviceHealth({
     session,
@@ -366,13 +373,7 @@ export function HubApp() {
 
   const churches = useMemo(() => Array.from(new Set(teams.map((tm) => tm.church))).sort(), [teams]);
 
-  const filteredRows = useMemo(() => {
-    return scoring.leaderboard.filter((row) => {
-      if (churchFilter !== "ALL" && row.church !== churchFilter) return false;
-      if (search.trim() !== "" && !String(row.team_number).includes(search.trim())) return false;
-      return true;
-    });
-  }, [scoring.leaderboard, churchFilter, search]);
+const rankDeltas = useMemo(
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -400,7 +401,26 @@ export function HubApp() {
       {
         accessorKey: "overall_rank",
         header: "#",
-        cell: (info) => <span className="font-semibold tabular-nums">{String(info.getValue())}</span>
+        cell: ({ row }) => {
+          const delta = rankDeltas.get(row.original.team_id) ?? 0;
+          return (
+            <span className="inline-flex items-center gap-1 font-semibold tabular-nums">
+              <span>{row.original.overall_rank}</span>
+              {delta > 0 && (
+                <span className="text-[10px] text-success inline-flex items-center">
+                  <ArrowUp className="w-3 h-3" />
+                  {delta}
+                </span>
+              )}
+              {delta < 0 && (
+                <span className="text-[10px] text-danger inline-flex items-center">
+                  <ArrowDown className="w-3 h-3" />
+                  {Math.abs(delta)}
+                </span>
+              )}
+            </span>
+          );
+        }
       },
       {
         accessorKey: "team_number",
@@ -757,6 +777,14 @@ export function HubApp() {
                 </span>
               </div>
               <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => router.push("/presenter")}
+                  className="h-10 px-3 rounded-card border border-accent/40 bg-accent/10 text-accent text-xs font-semibold inline-flex items-center gap-1.5"
+                >
+                  <MonitorPlay className="w-4 h-4" />
+                  <span>Presenter View</span>
+                </button>
                 <input
                   ref={searchInputRef}
                   type="search"
@@ -1487,6 +1515,36 @@ export function HubApp() {
               <div className="pt-3 border-t border-border flex items-center justify-between">
                 <span className="font-medium">Experience mode</span>
                 <ExperienceToggle />
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <span className="font-medium block">Low-end performance mode</span>
+                  <span className="text-xs text-muted">
+                    Current: {lowEnd ? "Reduced (Basic)" : "Normal"}
+                  </span>
+                </div>
+                <div className="inline-flex rounded-card border border-border bg-bg p-0.5 text-xs">
+                  {(
+                    [
+                      { id: "auto", label: "Auto" },
+                      { id: "on", label: "Force Basic" },
+                      { id: "off", label: "Full" }
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setLowEndOverride(opt.id)}
+                      className={
+                        "px-2.5 py-1 rounded-[8px] font-medium " +
+                        (lowEndOverride === opt.id ? "bg-accent text-white" : "text-muted")
+                      }
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               <form

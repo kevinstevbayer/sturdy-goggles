@@ -1,5 +1,5 @@
-const CACHE_NAME = "th2027-ops-v3";
-const SHELL_URLS = ["/", "/login", "/host", "/hub", "/floater", "/manifest.webmanifest", "/icon.svg"];
+const CACHE_NAME = "th2027-ops-v4";
+const SHELL_URLS = ["/", "/login", "/host", "/hub", "/floater", "/presenter", "/manifest.webmanifest", "/icon.svg"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
