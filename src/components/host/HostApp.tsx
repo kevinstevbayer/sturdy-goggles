@@ -16,6 +16,9 @@ import {
   ShieldAlert,
   Square,
   Wifi,
+  Database,
+  SlidersHorizontal,
+  Sun,
   Wrench,
   X
 } from "lucide-react";
@@ -55,6 +58,8 @@ import type {
 import { QrScanner } from "@/components/qr/QrScanner";
 import { ResetPanel, type InboundTeamInfo } from "@/components/host/ResetPanel";
 import { BrandMark } from "@/components/ui/BrandMark";
+import { TimerRing } from "@/components/host/TimerRing";
+import { useThemeAndContrast } from "@/lib/motion";
 import { ExperienceToggle } from "@/components/ui/ExperienceToggle";
 import { SessionBanners } from "@/components/ui/SessionBanners";
 import { useDeviceHealth } from "@/lib/ops/useDeviceHealth";
@@ -189,6 +194,13 @@ export function HostApp() {
   const [showBonusAnswer, setShowBonusAnswer] = useState(false);
   const bonusHideTimerRef = useRef<number | null>(null);
 
+  // Phase C Host Ergonomics, Outbox Viewer & Training Team #000
+  const { theme, contrast, setTheme, setContrast } = useThemeAndContrast();
+  const [leftHanded, setLeftHanded] = useState(false);
+  const [largeText, setLargeText] = useState(false);
+  const [prefsOpen, setPrefsOpen] = useState(false);
+  const [outboxItems, setOutboxItems] = useState<OutboxItem[]>([]);
+
   const capFiredRef = useRef(false);
   const wakeLockRef = useRef<WakeLockController | null>(null);
 
@@ -201,6 +213,12 @@ export function HostApp() {
   useEffect(() => {
     lastSubmittedIdRef.current = lastSubmittedId;
   }, [lastSubmittedId]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    setLeftHanded(window.localStorage.getItem("th2027_left_handed") === "1");
+    setLargeText(window.localStorage.getItem("th2027_large_text") === "1");
+  }, []);
 
   const refreshSyncCounters = useCallback(async (s: RoleSession) => {
     const res = await flushOutbox(s);
@@ -663,6 +681,9 @@ export function HostApp() {
       setCompleted(false);
       setPhase("ready");
 
+      // Virtual Training Team #000 runs 100% client-side without touching Postgres
+      if (found.id === "training-000") return;
+
       const arrivedRow: AttemptRow = {
         id: newId,
         team_id: found.id,
@@ -725,6 +746,8 @@ export function HostApp() {
     setHoldRemainingMs(0);
     setPhase("running");
 
+    if (selectedTeam.id === "training-000") return;
+
     const isPractice = settings?.event_state === "live" ? false : practiceMode;
     const startedRow: AttemptRow = {
       id: attemptId,
@@ -775,6 +798,15 @@ export function HostApp() {
 
   async function handleSubmitAttempt() {
     if (!session || !station || !selectedTeam || !attemptId) return;
+    if (selectedTeam.id === "training-000") {
+      await offlineDb.meta.delete(ACTIVE_RUN_META_KEY);
+      setSelectedTeam(null);
+      setAttemptId(null);
+      setTeamInput("");
+      setLookupError(null);
+      setPhase("scan");
+      return;
+    }
     const nowAdj = serverAdjustedNow(clockOffsetMs);
     const finalEndMs = endedAtMs ?? nowAdj;
     const payload: AttemptRow = {
@@ -928,7 +960,7 @@ export function HostApp() {
   if (!session) return null;
 
   return (
-    <div className={"min-h-[100dvh] flex flex-col " + runningBgClass}>
+    <div className={"min-h-[100dvh] flex flex-col " + runningBgClass + (largeText ? " text-lg" : "")}>
       {practiceMode && (
         <div className="bg-warning text-white text-center text-xs font-semibold py-1.5 px-3">
           {t("common.practice_banner")}
@@ -988,6 +1020,17 @@ export function HostApp() {
             }
           >
             <Pause className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={async () => {
+              setOutboxItems(await offlineDb.outbox.orderBy("created_at").reverse().limit(15).toArray());
+              setPrefsOpen(true);
+            }}
+            aria-label="Display & Outbox"
+            className="h-9 px-2 rounded-card border border-border text-muted text-xs inline-flex items-center gap-1"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
           </button>
           <span
             className={
@@ -1166,6 +1209,39 @@ export function HostApp() {
                   {lookupError}
                 </p>
               )}
+              {settings?.event_state !== "live" && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPracticeMode(true);
+                    const virtualTeam: TeamPublic = {
+                      id: "training-000",
+                      number: 0,
+                      church: "Training Practice (Local)",
+                      team_name: "Team 000",
+                      token: "TRAIN000",
+                      route: 0,
+                      withdrawn: false
+                    };
+                    setCameraOpen(false);
+                    setSelectedTeam(virtualTeam);
+                    setAttemptId(crypto.randomUUID());
+                    setArrivedAtIso(new Date(serverAdjustedNow(clockOffsetMs)).toISOString());
+                    setStampedVariant(station.id === 7 ? (settings?.current_variant ?? "W1") : null);
+                    setCounters({});
+                    setCountValue(0);
+                    setProgress(null);
+                    setBonusCorrect(null);
+                    setElapsedMs(0);
+                    setCompleted(false);
+                    setWrongStationWarn(false);
+                    setPhase("ready");
+                  }}
+                  className="w-full h-11 rounded-card border border-dashed border-accent/60 text-accent text-xs font-semibold"
+                >
+                  Run Training Team #000 (Local Practice)
+                </button>
+              )}
             </div>
           </div>
         ) : phase === "ready" && selectedTeam ? (
@@ -1216,14 +1292,16 @@ export function HostApp() {
               <p className="text-sm font-medium text-muted">
                 Team #{selectedTeam.number} · {selectedTeam.church}
               </p>
-              <div className="text-6xl font-bold tabular-nums tracking-tight">
-                {station.widget === "counter_countdown"
-                  ? formatClockSeconds(remainingMs)
-                  : formatDurationMs(elapsedMs)}
-              </div>
-              <p className="text-sm text-muted tabular-nums">
-                {t("host.cap_reached")}: {formatClockSeconds(remainingMs)}
-              </p>
+              <TimerRing
+                elapsedMs={elapsedMs}
+                capMs={capMs}
+                label={
+                  station.widget === "counter_countdown"
+                    ? formatClockSeconds(remainingMs)
+                    : formatDurationMs(elapsedMs)
+                }
+                sublabel={t("host.cap_reached") + ": " + formatClockSeconds(remainingMs)}
+              />
 
               {station.widget === "counter_countdown" && (
                 <div className="pt-4">
@@ -1575,6 +1653,115 @@ export function HostApp() {
           )
         )}
       </main>
+
+      {/* Display, Ergonomics & Outbox Viewer Sheet (Phase C) */}
+      {prefsOpen && (
+        <div role="dialog" aria-modal="true" className="fixed inset-0 bg-black/40 flex items-end sm:items-center justify-center p-4 z-50">
+          <div className="w-full max-w-sm bg-surface border border-border rounded-card p-5 shadow-soft space-y-4 max-h-[85dvh] overflow-y-auto">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-semibold">Display &amp; Outbox</h2>
+              <button type="button" onClick={() => setPrefsOpen(false)} className="h-8 px-2.5 rounded-card border border-border text-xs">
+                Close
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="font-medium">Theme</span>
+                <div className="inline-flex rounded-card border border-border bg-bg p-0.5">
+                  {(["auto", "light", "dark"] as const).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setTheme(m)}
+                      className={"px-2.5 py-1 rounded-[8px] capitalize font-medium " + (theme === m ? "bg-accent text-white" : "text-muted")}
+                    >
+                      {m}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between">
+                <span className="font-medium inline-flex items-center gap-1"><Sun className="w-3.5 h-3.5" /> Sunlight contrast</span>
+                <button
+                  type="button"
+                  onClick={() => setContrast(contrast === "high" ? "normal" : "high")}
+                  className={"h-8 px-3 rounded-card border font-semibold " + (contrast === "high" ? "bg-accent text-white border-accent" : "border-border")}
+                >
+                  {contrast === "high" ? "ON" : "OFF"}
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between">
+                <span className="font-medium">Large text</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !largeText;
+                    setLargeText(next);
+                    window.localStorage.setItem("th2027_large_text", next ? "1" : "0");
+                  }}
+                  className={"h-8 px-3 rounded-card border font-semibold " + (largeText ? "bg-accent text-white border-accent" : "border-border")}
+                >
+                  {largeText ? "ON" : "OFF"}
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between">
+                <span className="font-medium">Left-handed layout</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !leftHanded;
+                    setLeftHanded(next);
+                    window.localStorage.setItem("th2027_left_handed", next ? "1" : "0");
+                  }}
+                  className={"h-8 px-3 rounded-card border font-semibold " + (leftHanded ? "bg-accent text-white border-accent" : "border-border")}
+                >
+                  {leftHanded ? "ON" : "OFF"}
+                </button>
+              </div>
+            </div>
+
+            <div className="pt-3 border-t border-border space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold inline-flex items-center gap-1">
+                  <Database className="w-3.5 h-3.5 text-accent" /> Local Outbox ({outboxItems.length})
+                </span>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (!session) return;
+                    await refreshSyncCounters(session);
+                    setOutboxItems(await offlineDb.outbox.orderBy("created_at").reverse().limit(15).toArray());
+                  }}
+                  className="h-7 px-2.5 rounded-card border border-border text-[11px] font-semibold"
+                >
+                  Retry sync
+                </button>
+              </div>
+              {outboxItems.length === 0 ? (
+                <p className="text-xs text-muted">Outbox is empty.</p>
+              ) : (
+                <div className="divide-y divide-border bg-bg rounded-card border border-border text-[11px] max-h-40 overflow-y-auto">
+                  {outboxItems.map((it) => (
+                    <div key={it.id} className="px-2.5 py-1.5 flex items-center justify-between gap-2">
+                      <span className="truncate">{it.table} · {it.id.slice(0, 8)}</span>
+                      <span className={
+                        "font-semibold uppercase " +
+                        (it.status === "synced" ? "text-success" : it.status === "conflict" ? "text-danger" : "text-warning")
+                      }>
+                        {it.status}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Emergency Alert Sheet (P0 #3) */}
       {emergencySheetOpen && (

@@ -6,6 +6,7 @@ import { AlertTriangle, Clock, LogOut, Radio } from "lucide-react";
 import { clearSession, loadSession } from "@/lib/auth/session";
 import { t } from "@/lib/i18n";
 import { computeOpsBoard } from "@/lib/ops";
+import { CourseMap } from "@/components/ops/CourseMap";
 import type { ResetLogInput } from "@/lib/reset";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { BrandMark } from "@/components/ui/BrandMark";
@@ -184,6 +185,8 @@ export function FloaterApp() {
             </div>
           )}
         </section>
+
+        <CourseMap stations={board.stations} />
 
         {/* Station Board */}
         <section className="space-y-2">

@@ -24,7 +24,10 @@ import {
   Radio,
   Settings,
   Trash2,
+  MessageSquarePlus,
+  Search,
   Trophy,
+  Upload,
   Users,
   X
 } from "lucide-react";
@@ -54,6 +57,9 @@ import { HubExportTab } from "@/components/hub/HubExportTab";
 import { HubRolesTab } from "@/components/hub/HubRolesTab";
 import { HubStationsTab } from "@/components/hub/HubStationsTab";
 import { HubDevicesTab } from "@/components/hub/HubDevicesTab";
+import { HubCommandPalette } from "@/components/hub/HubCommandPalette";
+import { CourseMap } from "@/components/ops/CourseMap";
+import { computeThroughputForecast, findPodiumTies, parseBulkTeamsCsv } from "@/lib/ops/forecast";
 import { offlineDb } from "@/lib/offline/db";
 import { moveStationToEnd } from "@/lib/reset";
 import { BrandMark } from "@/components/ui/BrandMark";
@@ -100,6 +106,14 @@ export function HubApp() {
   const [lastBackupAt, setLastBackupAt] = useState<string | null>(null);
   const [firstAidInput, setFirstAidInput] = useState("");
   const [cutoffInput, setCutoffInput] = useState("");
+  const [cmdOpen, setCmdOpen] = useState(false);
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkCsvText, setBulkCsvText] = useState("");
+  const [bulkMsg, setBulkMsg] = useState<string | null>(null);
+  const [attemptFilter, setAttemptFilter] = useState<"all" | "active" | "voided" | "skew" | "practice">("all");
+  const [attemptStationFilter, setAttemptStationFilter] = useState("ALL");
+  const [hubNotes, setHubNotes] = useState<{ id: string; team_id: string | null; text: string; created_at: string }[]>([]);
+  const [newNoteText, setNewNoteText] = useState("");
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const [search, setSearch] = useState("");
@@ -148,7 +162,7 @@ export function HubApp() {
 
   const loadAll = async (s: RoleSession) => {
     const supabase = getSupabaseClient(s);
-    const [ownSessRes, tmRes, stRes, attRes, rstRes, sessRes, setRes, audRes, hbRes, bRes, ackRes, incRes, admRes] = await Promise.all([
+    const [ownSessRes, tmRes, stRes, attRes, rstRes, sessRes, setRes, audRes, hbRes, bRes, ackRes, incRes, admRes, notesRes] = await Promise.all([
       supabase
         .from("role_sessions")
         .select("revoked_at")
@@ -172,7 +186,8 @@ export function HubApp() {
       supabase.from("broadcasts").select("*").order("created_at", { ascending: false }).limit(20),
       supabase.from("broadcast_acks").select("*"),
       supabase.from("incidents").select("*").order("ts", { ascending: false }).limit(100),
-      supabase.from("station_admin_state").select("*")
+      supabase.from("station_admin_state").select("*"),
+      supabase.from("hub_notes").select("id,team_id,text,created_at").order("created_at", { ascending: false }).limit(100)
     ]);
 
     if (ownSessRes.data?.revoked_at) {
@@ -323,6 +338,31 @@ export function HubApp() {
       }),
     [stations, teams, attempts, resets, activeStationIds, settings, nowMs, stationAdminStates]
   );
+
+  const forecast = useMemo(
+    () =>
+      computeThroughputForecast({
+        teams,
+        attempts,
+        stationCount: stations.length || 7,
+        cutoffAtIso: settings?.cutoff_at ?? null,
+        nowMs
+      }),
+    [teams, attempts, stations.length, settings, nowMs]
+  );
+
+  const podiumTies = useMemo(() => findPodiumTies(scoring.leaderboard), [scoring.leaderboard]);
+
+  const filteredAttempts = useMemo(() => {
+    return attempts.filter((att) => {
+      if (attemptStationFilter !== "ALL" && String(att.station_id) !== attemptStationFilter) return false;
+      if (attemptFilter === "active") return att.state !== "scored" && !att.voided;
+      if (attemptFilter === "voided") return att.voided;
+      if (attemptFilter === "skew") return Boolean(att.client_server_skew_flagged);
+      if (attemptFilter === "practice") return att.practice;
+      return true;
+    });
+  }, [attempts, attemptFilter, attemptStationFilter]);
 
   const churches = useMemo(() => Array.from(new Set(teams.map((tm) => tm.church))).sort(), [teams]);
 
@@ -615,6 +655,17 @@ export function HubApp() {
             </span>
           </div>
           <ExperienceToggle compact />
+          <button
+            type="button"
+            onClick={() => setCmdOpen(true)}
+            className="w-full h-9 px-2.5 rounded-card border border-border bg-bg text-xs text-muted flex items-center justify-between hover:text-text"
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <Search className="w-3.5 h-3.5" />
+              <span>Quick jump...</span>
+            </span>
+            <span className="text-[10px] font-mono">Ctrl+M</span>
+          </button>
         </div>
         <div className="hidden">
           <span
@@ -730,6 +781,73 @@ export function HubApp() {
               </div>
             </div>
 
+            {/* Live KPI & Throughput Forecast Strip */}
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+              <div className="bg-surface border border-border rounded-card p-3 shadow-soft">
+                <p className="text-[11px] font-medium text-muted">Checked In</p>
+                <p className="text-xl font-bold tabular-nums">{forecast.checkedInCount}</p>
+              </div>
+              <div className="bg-surface border border-border rounded-card p-3 shadow-soft">
+                <p className="text-[11px] font-medium text-muted">In Play Now</p>
+                <p className="text-xl font-bold tabular-nums text-accent">{forecast.inPlayCount}</p>
+              </div>
+              <div className="bg-surface border border-border rounded-card p-3 shadow-soft">
+                <p className="text-[11px] font-medium text-muted">Finished</p>
+                <p className="text-xl font-bold tabular-nums text-success">{forecast.finishedCount}</p>
+              </div>
+              <div className="bg-surface border border-border rounded-card p-3 shadow-soft">
+                <p className="text-[11px] font-medium text-muted">Pace (30m)</p>
+                <p className="text-xl font-bold tabular-nums">
+                  {forecast.attemptsPerHour !== null ? forecast.attemptsPerHour + "/hr" : "—"}
+                </p>
+              </div>
+              <div
+                className={
+                  "bg-surface border rounded-card p-3 shadow-soft " +
+                  (forecast.exceedsCutoff ? "border-danger bg-danger/5" : "border-border")
+                }
+              >
+                <p className="text-[11px] font-medium text-muted">Projected Finish</p>
+                <p className={"text-lg font-bold tabular-nums " + (forecast.exceedsCutoff ? "text-danger" : "")}>
+                  {forecast.projectedFinishAtMs
+                    ? new Date(forecast.projectedFinishAtMs).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+                    : "—"}
+                </p>
+              </div>
+            </div>
+
+            {/* Podium Tie-Break Assistant */}
+            {podiumTies.length > 0 && (
+              <div className="bg-accent/10 border border-accent/40 rounded-card p-3.5 space-y-2 text-xs">
+                <p className="font-semibold text-accent">
+                  Tie-Break Assistant: Unresolved Top-3 Tie Detected
+                </p>
+                {podiumTies.map((grp) => (
+                  <div key={grp.rank} className="flex flex-wrap items-center justify-between gap-2">
+                    <span>
+                      Rank #{grp.rank}:{" "}
+                      {grp.teams.map((r) => "Team #" + r.team_number + " (" + r.church + ")").join(" vs ")} — tied on total, #1 finishes &amp; elapsed time
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {grp.teams.map((r) => {
+                        const rawTeam = teams.find((x) => x.id === r.team_id);
+                        return rawTeam ? (
+                          <button
+                            key={r.team_id}
+                            type="button"
+                            onClick={() => void handleToggleDuelWon(rawTeam)}
+                            className="h-8 px-2.5 rounded-card bg-accent text-white font-semibold"
+                          >
+                            Award Duel to #{r.team_number}
+                          </button>
+                        ) : null;
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
             {scoring.variant_warnings.length > 0 && (
               <div className="flex items-center gap-2 p-3 rounded-card bg-warning/15 text-warning text-sm font-medium">
                 <AlertTriangle className="w-4 h-4 shrink-0" />
@@ -791,6 +909,10 @@ export function HubApp() {
         )}
 
         {tab === "dispatch" && (
+          <div className="space-y-2">
+            <div className="px-4 pt-4 lg:px-6 lg:pt-6">
+              <CourseMap stations={opsBoard.stations} onSelectStation={() => setTab("stations")} />
+            </div>
           <HubDispatchTab
             board={opsBoard}
             holdLaunches={settings?.hold_launches ?? false}
@@ -810,6 +932,7 @@ export function HubApp() {
               await updateTeamTimestamp(teamId, "started_at");
             }}
           />
+          </div>
         )}
 
         {tab === "teams" && (
@@ -835,6 +958,17 @@ export function HubApp() {
                 </button>
                 <button
                   type="button"
+                  onClick={() => {
+                    setBulkOpen((b) => !b);
+                    setBulkMsg(null);
+                  }}
+                  className="h-9 px-3 rounded-card border border-border bg-surface text-xs font-medium inline-flex items-center gap-1.5"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>Bulk CSV Import</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => router.push("/hub/print-cards")}
                   className="h-9 px-3 rounded-card bg-accent text-white text-xs font-semibold inline-flex items-center gap-1.5"
                 >
@@ -851,6 +985,59 @@ export function HubApp() {
                   onScan={(code) => void handleHubQrScan(code)}
                   onClose={() => setHubScanMode(null)}
                 />
+              </div>
+            )}
+
+            {bulkOpen && (
+              <div className="bg-surface border border-border rounded-card p-4 shadow-soft space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-sm font-semibold">Bulk Import Teams (CSV: Team #, Church, Team Name)</h2>
+                  <button type="button" onClick={() => setBulkOpen(false)} className="text-xs text-muted">
+                    Close
+                  </button>
+                </div>
+                <textarea
+                  rows={4}
+                  value={bulkCsvText}
+                  onChange={(e) => setBulkCsvText(e.target.value)}
+                  placeholder={"1,St. Thomas CSI,Alpha\n2,Grace Fellowship,Beta"}
+                  className="w-full p-2.5 rounded-card border border-border bg-bg text-xs font-mono"
+                />
+                {bulkMsg && <p className="text-xs font-medium text-accent">{bulkMsg}</p>}
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const parsed = parseBulkTeamsCsv(bulkCsvText);
+                    if (parsed.rows.length === 0) {
+                      setBulkMsg(parsed.errors[0] ?? "No valid rows found.");
+                      return;
+                    }
+                    const supabase = getSupabaseClient(session);
+                    const payload = parsed.rows.map((r) => ({
+                      number: r.number,
+                      church: r.church,
+                      team_name: r.team_name,
+                      token: randomTeamToken(),
+                      checked_in_at: new Date().toISOString()
+                    }));
+                    const { error } = await supabase.from("teams").insert(payload);
+                    if (error) {
+                      setBulkMsg("Import error: " + error.message);
+                    } else {
+                      setBulkMsg(
+                        "Imported " +
+                          payload.length +
+                          " teams" +
+                          (parsed.errors.length ? " (" + parsed.errors.length + " skipped)" : "")
+                      );
+                      setBulkCsvText("");
+                      await loadAll(session);
+                    }
+                  }}
+                  className="h-10 px-4 rounded-card bg-accent text-white text-xs font-semibold"
+                >
+                  Import Teams
+                </button>
               </div>
             )}
 
@@ -1043,14 +1230,41 @@ export function HubApp() {
 
         {tab === "attempts" && (
           <div className="p-4 lg:p-6 space-y-6">
-            <h1 className="text-lg font-semibold">{t("hub.tab_attempts")}</h1>
-            {attempts.length === 0 ? (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h1 className="text-lg font-semibold">{t("hub.tab_attempts")} ({filteredAttempts.length})</h1>
+              <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                {(["all", "active", "voided", "skew", "practice"] as const).map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    onClick={() => setAttemptFilter(f)}
+                    className={
+                      "h-8 px-2.5 rounded-card border capitalize font-medium " +
+                      (attemptFilter === f ? "bg-accent text-white border-accent" : "border-border bg-surface text-muted")
+                    }
+                  >
+                    {f === "skew" ? "Skew >5s" : f}
+                  </button>
+                ))}
+                <select
+                  value={attemptStationFilter}
+                  onChange={(e) => setAttemptStationFilter(e.target.value)}
+                  className="h-8 px-2 rounded-card border border-border bg-surface"
+                >
+                  <option value="ALL">All stations</option>
+                  {[1, 2, 3, 4, 5, 6, 7].map((id) => (
+                    <option key={id} value={String(id)}>S{id}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            {filteredAttempts.length === 0 ? (
               <p className="text-sm text-muted py-8 text-center bg-surface border border-border rounded-card">
                 {t("hub.empty_attempts")}
               </p>
             ) : (
               <div className="bg-surface border border-border rounded-card shadow-soft divide-y divide-border">
-                {attempts.slice(0, 60).map((att) => {
+                {filteredAttempts.slice(0, 80).map((att) => {
                   const tm = teams.find((x) => x.id === att.team_id);
                   return (
                     <div key={att.id} className="p-3 flex items-center justify-between gap-2 text-sm">
@@ -1475,6 +1689,53 @@ export function HubApp() {
               );
             })}
           </div>
+
+          {/* Hub Notes for Team */}
+          <div className="pt-3 border-t border-border space-y-2">
+            <h3 className="text-xs font-semibold uppercase text-muted">Hub Notes</h3>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!newNoteText.trim()) return;
+                const supabase = getSupabaseClient(session);
+                await supabase.from("hub_notes").insert({
+                  team_id: drawerTeam.id,
+                  text: newNoteText.trim(),
+                  author_role: "hub"
+                });
+                setNewNoteText("");
+                await loadAll(session);
+              }}
+              className="flex gap-1.5"
+            >
+              <input
+                type="text"
+                value={newNoteText}
+                onChange={(e) => setNewNoteText(e.target.value)}
+                placeholder="Add private Hub note..."
+                className="flex-1 h-9 px-2.5 rounded-card border border-border bg-bg text-xs"
+              />
+              <button
+                type="submit"
+                disabled={!newNoteText.trim()}
+                className="h-9 px-2.5 rounded-card bg-accent text-white text-xs font-semibold inline-flex items-center gap-1 disabled:opacity-40"
+              >
+                <MessageSquarePlus className="w-3.5 h-3.5" />
+              </button>
+            </form>
+            <div className="space-y-1.5 text-xs">
+              {hubNotes
+                .filter((n) => n.team_id === drawerTeam.id)
+                .map((n) => (
+                  <div key={n.id} className="p-2 rounded-card bg-bg border border-border">
+                    <p>{n.text}</p>
+                    <p className="text-[10px] text-muted tabular-nums mt-0.5">
+                      {new Date(n.created_at).toLocaleTimeString()}
+                    </p>
+                  </div>
+                ))}
+            </div>
+          </div>
         </aside>
       )}
 
@@ -1743,6 +2004,18 @@ export function HubApp() {
           </div>
         </div>
       )}
+
+      <HubCommandPalette
+        open={cmdOpen}
+        onOpenChange={setCmdOpen}
+        teams={teams}
+        onSelectTab={(nextTab) => setTab(nextTab as HubTab)}
+        onSelectTeam={(teamId) => {
+          setDrawerTeamId(teamId);
+        }}
+        onPrintCards={() => router.push("/hub/print-cards")}
+        onPrintCertificates={() => router.push("/hub/print-certificates")}
+      />
 
       {/* Mobile / Tablet bottom tab bar (<1024px) */}
       <nav className="lg:hidden fixed bottom-0 inset-x-0 bg-surface border-t border-border safe-pb flex justify-around px-1 pt-1 z-30">

@@ -1,4 +1,4 @@
-const CACHE_NAME = "th2027-ops-v2";
+const CACHE_NAME = "th2027-ops-v3";
 const SHELL_URLS = ["/", "/login", "/host", "/hub", "/floater", "/manifest.webmanifest", "/icon.svg"];
 
 self.addEventListener("install", (event) => {
@@ -23,7 +23,6 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(req.url);
   if (url.pathname.startsWith("/api/") || url.origin !== self.location.origin) return;
 
-  // Cache-first for hashed Next.js static chunks (JS/CSS/fonts) so offline QR & UI never fail
   if (url.pathname.startsWith("/_next/static/")) {
     event.respondWith(
       caches.match(req).then((cached) => {
@@ -40,7 +39,6 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Network-first with cache fallback for HTML routes
   event.respondWith(
     fetch(req)
       .then((res) => {
