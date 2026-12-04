@@ -1,5 +1,5 @@
 -- =============================================================================
--- Phase B: Event Theme/Verse Defaults, Route Override Inbound, Rerun Usage
+-- Phase B: Event Theme/Verse Defaults, Route Override Inbound, Rerun RPCs
 -- =============================================================================
 
 -- 1. Set event theme & verse reference defaults (scripture text editable in Hub Settings)
@@ -16,7 +16,7 @@ SET
 WHERE id = 1
   AND (event_name = 'Treasure Hunt 2027' OR scripture_ref = 'Hebrews 12:1');
 
--- 2. Expose route_override on teams_public so hosts see effective route
+-- 2. Expose route_override on teams_public (appended after withdrawn to preserve column order)
 CREATE OR REPLACE VIEW public.teams_public AS
 SELECT
   t.id,
@@ -29,7 +29,6 @@ SELECT
   t.route_override
 FROM public.teams t
 WHERE public.is_active_session();
-
 
 -- 3. Update get_station_inbound() to respect teams.route_override when set
 CREATE OR REPLACE FUNCTION public.get_station_inbound(
