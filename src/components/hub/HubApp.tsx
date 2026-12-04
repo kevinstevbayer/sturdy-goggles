@@ -373,7 +373,29 @@ export function HubApp() {
 
   const churches = useMemo(() => Array.from(new Set(teams.map((tm) => tm.church))).sort(), [teams]);
 
-const rankDeltas = useMemo(
+  const rankDeltas = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const row of scoring.leaderboard) {
+      map.set(row.team_id, computeRankDelta(prevRanksRef.current.get(row.team_id), row.overall_rank));
+    }
+    return map;
+  }, [scoring.leaderboard]);
+
+  useEffect(() => {
+    const next = new Map<string, number>();
+    for (const row of scoring.leaderboard) {
+      next.set(row.team_id, row.overall_rank);
+    }
+    prevRanksRef.current = next;
+  }, [scoring.leaderboard]);
+
+  const filteredRows = useMemo(() => {
+    return scoring.leaderboard.filter((row) => {
+      if (churchFilter !== "ALL" && row.church !== churchFilter) return false;
+      if (search.trim() !== "" && !String(row.team_number).includes(search.trim())) return false;
+      return true;
+    });
+  }, [scoring.leaderboard, churchFilter, search]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
