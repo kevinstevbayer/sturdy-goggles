@@ -419,16 +419,19 @@ ALTER TABLE public.rerun_grants ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.hub_notes ENABLE ROW LEVEL SECURITY;
 
 -- device_heartbeats: Hub & Floater read; hosts cannot read
+DROP POLICY IF EXISTS heartbeats_read_hub_floater ON public.device_heartbeats;
 CREATE POLICY heartbeats_read_hub_floater ON public.device_heartbeats
   FOR SELECT TO authenticated
   USING (public.jwt_role() IN ('hub', 'floater') AND public.is_active_session());
 
 -- broadcasts: Hub inserts/reads; hosts & Floater read rows targeting 'all' or their station
+DROP POLICY IF EXISTS broadcasts_hub_all ON public.broadcasts;
 CREATE POLICY broadcasts_hub_all ON public.broadcasts
   FOR ALL TO authenticated
   USING (public.jwt_role() = 'hub' AND public.is_active_session())
   WITH CHECK (public.jwt_role() = 'hub' AND public.is_active_session());
 
+DROP POLICY IF EXISTS broadcasts_read_target ON public.broadcasts;
 CREATE POLICY broadcasts_read_target ON public.broadcasts
   FOR SELECT TO authenticated
   USING (
@@ -441,10 +444,12 @@ CREATE POLICY broadcasts_read_target ON public.broadcasts
   );
 
 -- broadcast_acks: each active session inserts/reads its own ack; Hub & Floater read all
+DROP POLICY IF EXISTS broadcast_acks_self_insert ON public.broadcast_acks;
 CREATE POLICY broadcast_acks_self_insert ON public.broadcast_acks
   FOR INSERT TO authenticated
   WITH CHECK (session_id = public.jwt_session_id() AND public.is_active_session());
 
+DROP POLICY IF EXISTS broadcast_acks_read ON public.broadcast_acks;
 CREATE POLICY broadcast_acks_read ON public.broadcast_acks
   FOR SELECT TO authenticated
   USING (
@@ -453,6 +458,7 @@ CREATE POLICY broadcast_acks_read ON public.broadcast_acks
   );
 
 -- incidents: any active role inserts (host station from claim); Hub reads/updates; Floater reads; hosts read own only
+DROP POLICY IF EXISTS incidents_insert_any ON public.incidents;
 CREATE POLICY incidents_insert_any ON public.incidents
   FOR INSERT TO authenticated
   WITH CHECK (
@@ -464,10 +470,12 @@ CREATE POLICY incidents_insert_any ON public.incidents
     )
   );
 
+DROP POLICY IF EXISTS incidents_read_hub_floater ON public.incidents;
 CREATE POLICY incidents_read_hub_floater ON public.incidents
   FOR SELECT TO authenticated
   USING (public.jwt_role() IN ('hub', 'floater') AND public.is_active_session());
 
+DROP POLICY IF EXISTS incidents_read_host_own ON public.incidents;
 CREATE POLICY incidents_read_host_own ON public.incidents
   FOR SELECT TO authenticated
   USING (
@@ -476,21 +484,25 @@ CREATE POLICY incidents_read_host_own ON public.incidents
     AND public.is_active_session()
   );
 
+DROP POLICY IF EXISTS incidents_update_hub ON public.incidents;
 CREATE POLICY incidents_update_hub ON public.incidents
   FOR UPDATE TO authenticated
   USING (public.jwt_role() = 'hub' AND public.is_active_session())
   WITH CHECK (public.jwt_role() = 'hub' AND public.is_active_session());
 
 -- station_admin_state: all active roles read; Hub updates any; host sets open/paused on own station only
+DROP POLICY IF EXISTS station_admin_read_all ON public.station_admin_state;
 CREATE POLICY station_admin_read_all ON public.station_admin_state
   FOR SELECT TO authenticated
   USING (public.is_active_session());
 
+DROP POLICY IF EXISTS station_admin_hub_write ON public.station_admin_state;
 CREATE POLICY station_admin_hub_write ON public.station_admin_state
   FOR ALL TO authenticated
   USING (public.jwt_role() = 'hub' AND public.is_active_session())
   WITH CHECK (public.jwt_role() = 'hub' AND public.is_active_session());
 
+DROP POLICY IF EXISTS station_admin_host_pause ON public.station_admin_state;
 CREATE POLICY station_admin_host_pause ON public.station_admin_state
   FOR UPDATE TO authenticated
   USING (
@@ -506,12 +518,14 @@ CREATE POLICY station_admin_host_pause ON public.station_admin_state
   );
 
 -- rerun_grants: Hub direct access; hosts read only via get_station_rerun_grants() RPC
+DROP POLICY IF EXISTS rerun_grants_hub_all ON public.rerun_grants;
 CREATE POLICY rerun_grants_hub_all ON public.rerun_grants
   FOR ALL TO authenticated
   USING (public.jwt_role() = 'hub' AND public.is_active_session())
   WITH CHECK (public.jwt_role() = 'hub' AND public.is_active_session());
 
 -- hub_notes: Hub only
+DROP POLICY IF EXISTS hub_notes_hub_only ON public.hub_notes;
 CREATE POLICY hub_notes_hub_only ON public.hub_notes
   FOR ALL TO authenticated
   USING (public.jwt_role() = 'hub' AND public.is_active_session())
@@ -536,9 +550,16 @@ GRANT EXECUTE ON FUNCTION public.hub_grant_rerun(uuid, int, uuid, text) TO authe
 GRANT EXECUTE ON FUNCTION public.hub_reopen_results(text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.is_results_locked() TO authenticated;
 
-ALTER PUBLICATION supabase_realtime ADD TABLE
+DO $$
+BEGIN
+  BEGIN
+    ALTER PUBLICATION supabase_realtime ADD TABLE
   public.device_heartbeats,
   public.broadcasts,
   public.broadcast_acks,
   public.incidents,
   public.station_admin_state;
+  EXCEPTION WHEN duplicate_object THEN
+    NULL;
+  END;
+END $$;
