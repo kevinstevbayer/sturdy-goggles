@@ -7,6 +7,7 @@ import {
   ParchmentClueCard,
   type ClueLanguageMode
 } from "@/components/print/ParchmentClueCard";
+import { ParchmentCardBack } from "@/components/print/ParchmentCardBack";
 import { VolunteerKeySheet } from "@/components/print/VolunteerKeySheet";
 import { ZonePrintables, type ZonePrintSubMode } from "@/components/print/ZonePrintables";
 import { HeadsUpPrintables } from "@/components/print/HeadsUpPrintables";
@@ -14,6 +15,7 @@ import type { HeadsUpDifficulty } from "@/lib/quests/headsUpDeck";
 import { loadSession } from "@/lib/auth/session";
 import {
   computeSheetLayout,
+  mirrorPageForDuplexLongEdge,
   paginateItems,
   stationPrintConfig,
   type CoreStationId
@@ -36,6 +38,7 @@ export default function PrintCluesPage() {
   const [zoneSubMode, setZoneSubMode] = useState<ZonePrintSubMode>("both");
   const [trackLimit, setTrackLimit] = useState<15 | 20>(15);
   const [languageMode, setLanguageMode] = useState<ClueLanguageMode>("both");
+  const [duplexBacks, setDuplexBacks] = useState(true);
   const [headsUpDifficulty, setHeadsUpDifficulty] = useState<"ALL" | HeadsUpDifficulty>("ALL");
   const [showHeadsUpHints, setShowHeadsUpHints] = useState(true);
   const [showPrintHelp, setShowPrintHelp] = useState(true);
@@ -229,6 +232,15 @@ export default function PrintCluesPage() {
                 <option value="en">English only</option>
                 <option value="ta">தமிழ் only</option>
               </select>
+
+              <label className="inline-flex items-center gap-1.5 px-2.5 h-9 rounded-card border border-border bg-bg cursor-pointer font-medium">
+                <input
+                  type="checkbox"
+                  checked={duplexBacks}
+                  onChange={(e) => setDuplexBacks(e.target.checked)}
+                />
+                <span>Double-sided backs (Flip on long edge)</span>
+              </label>
             </>
           ) : (
             <>
@@ -300,39 +312,91 @@ export default function PrintCluesPage() {
             return (
               <div key={"station-bundle-" + stId}>
                 {(mode === "cards" || mode === "cards_and_key") &&
-                  pages.map((pageTracks, pageIdx) => (
-                    <section
-                      key={"sheet-" + stId + "-" + pageIdx}
-                      className="a4-sheet"
-                      style={{
-                        paddingTop: spec.pageMarginMm + "mm",
-                        paddingBottom: spec.pageMarginMm + "mm",
-                        paddingLeft: spec.pageMarginMm + "mm",
-                        paddingRight: spec.pageMarginMm + "mm"
-                      }}
-                    >
-                      <div
-                        style={{
-                          display: "grid",
-                          gridTemplateColumns:
-                            "repeat(" + layout.cols + ", " + spec.cardWidthMm + "mm)",
-                          gridAutoRows: spec.cardHeightMm + "mm",
-                          columnGap: spec.gapMm + "mm",
-                          rowGap: spec.gapMm + "mm",
-                          justifyContent: "center"
-                        }}
-                      >
-                        {pageTracks.map((track) => (
-                          <ParchmentClueCard
-                            key={track.id + "-" + stId}
-                            track={track}
-                            spec={spec}
-                            languageMode={languageMode}
-                          />
-                        ))}
+                  pages.map((pageTracks, pageIdx) => {
+                    const mirroredBackTracks = duplexBacks
+                      ? mirrorPageForDuplexLongEdge(pageTracks, layout.cols)
+                      : [];
+
+                    return (
+                      <div key={"sheet-pair-" + stId + "-" + pageIdx}>
+                        {/* FRONT SHEET (Clue Inside) */}
+                        <section
+                          className="a4-sheet"
+                          style={{
+                            paddingTop: spec.pageMarginMm + "mm",
+                            paddingBottom: spec.pageMarginMm + "mm",
+                            paddingLeft: spec.pageMarginMm + "mm",
+                            paddingRight: spec.pageMarginMm + "mm"
+                          }}
+                        >
+                          <div
+                            style={{
+                              display: "grid",
+                              gridTemplateColumns:
+                                "repeat(" + layout.cols + ", " + spec.cardWidthMm + "mm)",
+                              gridAutoRows: spec.cardHeightMm + "mm",
+                              columnGap: spec.gapMm + "mm",
+                              rowGap: spec.gapMm + "mm",
+                              justifyContent: "center"
+                            }}
+                          >
+                            {pageTracks.map((track) => (
+                              <ParchmentClueCard
+                                key={track.id + "-" + stId}
+                                track={track}
+                                spec={spec}
+                                languageMode={languageMode}
+                                duplexMode={duplexBacks}
+                              />
+                            ))}
+                          </div>
+                        </section>
+
+                        {/* AUTO-MIRRORED BACK SHEET (Parchment Outside + Fold-Oriented Wax Seal) */}
+                        {duplexBacks && (
+                          <section
+                            className="a4-sheet"
+                            style={{
+                              paddingTop: spec.pageMarginMm + "mm",
+                              paddingBottom: spec.pageMarginMm + "mm",
+                              paddingLeft: spec.pageMarginMm + "mm",
+                              paddingRight: spec.pageMarginMm + "mm"
+                            }}
+                          >
+                            <div
+                              style={{
+                                display: "grid",
+                                gridTemplateColumns:
+                                  "repeat(" + layout.cols + ", " + spec.cardWidthMm + "mm)",
+                                gridAutoRows: spec.cardHeightMm + "mm",
+                                columnGap: spec.gapMm + "mm",
+                                rowGap: spec.gapMm + "mm",
+                                justifyContent: "center"
+                              }}
+                            >
+                              {mirroredBackTracks.map((track, slotIdx) =>
+                                track ? (
+                                  <ParchmentCardBack
+                                    key={"back-" + track.id + "-" + stId}
+                                    track={track}
+                                    spec={spec}
+                                  />
+                                ) : (
+                                  <div
+                                    key={"empty-back-" + pageIdx + "-" + slotIdx}
+                                    style={{
+                                      width: spec.cardWidthMm + "mm",
+                                      height: spec.cardHeightMm + "mm"
+                                    }}
+                                  />
+                                )
+                              )}
+                            </div>
+                          </section>
+                        )}
                       </div>
-                    </section>
-                  ))}
+                    );
+                  })}
 
                 {(mode === "key" || mode === "cards_and_key") && (
                   <VolunteerKeySheet spec={spec} tracks={activeTracks} teams={teams} />

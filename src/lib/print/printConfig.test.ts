@@ -3,6 +3,7 @@ import { QUEST_TRACKS, stripClueDebugPrefix } from "@/lib/quests/catalog";
 import {
   computeSheetLayout,
   getCardSheetPosition,
+  mirrorPageForDuplexLongEdge,
   paginateItems,
   stationPrintConfig,
   type CoreStationId
@@ -34,6 +35,11 @@ describe("stationPrintConfig & A4 layout engine", () => {
     expect(getCardSheetPosition(0, layout).label).toBe("P1 · R1 C1");
     expect(getCardSheetPosition(1, layout).label).toBe("P1 · R1 C2");
     expect(getCardSheetPosition(8, layout).label).toBe("P2 · R1 C1");
+  });
+
+  it("mirrors rows horizontally (padding partial last rows) for double-sided long-edge printing", () => {
+    expect(mirrorPageForDuplexLongEdge(["T1", "T2", "T3"], 2)).toEqual(["T2", "T1", null, "T3"]);
+    expect(mirrorPageForDuplexLongEdge(["T1", "T2", "T3", "T4"], 2)).toEqual(["T2", "T1", "T4", "T3"]);
   });
 
   it("strips [T01 · S1] debug tags while keeping ZONE and Code verbatim on all 100 clues", () => {

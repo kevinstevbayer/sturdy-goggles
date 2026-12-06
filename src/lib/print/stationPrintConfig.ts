@@ -156,6 +156,25 @@ export function paginateItems<T>(items: T[], cardsPerPage: number): T[][] {
  * Computes human-readable sheet position (Page, Row, Col) in reading order
  * (left-to-right, top-to-bottom) for the Volunteer Key table.
  */
+/**
+ * Mirrors each row of a page horizontally (padding incomplete last rows with null)
+ * so double-sided printing with "Flip on long edge" aligns every card back directly
+ * behind its matching front card.
+ */
+export function mirrorPageForDuplexLongEdge<T>(pageItems: T[], cols: number): (T | null)[] {
+  const safeCols = Math.max(1, cols);
+  const out: (T | null)[] = [];
+  for (let i = 0; i < pageItems.length; i += safeCols) {
+    const row: (T | null)[] = pageItems.slice(i, i + safeCols);
+    while (row.length < safeCols) {
+      row.push(null);
+    }
+    row.reverse();
+    out.push(...row);
+  }
+  return out;
+}
+
 export function getCardSheetPosition(
   indexZeroBased: number,
   layout: ComputedSheetLayout

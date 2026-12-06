@@ -15,6 +15,7 @@ interface ParchmentClueCardProps {
   track: QuestTrack;
   spec: StationPrintSpec;
   languageMode: ClueLanguageMode;
+  duplexMode?: boolean;
 }
 
 /**
@@ -101,7 +102,8 @@ function MiniCompassRose() {
 export function ParchmentClueCard({
   track,
   spec,
-  languageMode
+  languageMode,
+  duplexMode = false
 }: ParchmentClueCardProps) {
   const stId = spec.stationId;
   // HARD RULE 1 & 2: Strip "[T01 · S1]" at render time, keep rest verbatim
@@ -203,7 +205,7 @@ export function ParchmentClueCard({
                 strokeDasharray="2 1.5"
               />
             </svg>
-            <NeutralWaxSeal size={28} />
+            {!duplexMode && <NeutralWaxSeal size={28} />}
           </div>
         )}
 
