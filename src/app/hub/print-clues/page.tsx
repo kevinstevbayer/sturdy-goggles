@@ -2,12 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { BookOpen, ClipboardCheck, Info, Printer, Scissors, ShieldCheck } from "lucide-react";
+import { BookOpen, ClipboardCheck, Info, MapPin, Printer, Scissors, ShieldCheck } from "lucide-react";
 import {
   ParchmentClueCard,
   type ClueLanguageMode
 } from "@/components/print/ParchmentClueCard";
 import { VolunteerKeySheet } from "@/components/print/VolunteerKeySheet";
+import { ZonePrintables, type ZonePrintSubMode } from "@/components/print/ZonePrintables";
 import { loadSession } from "@/lib/auth/session";
 import {
   computeSheetLayout,
@@ -20,7 +21,7 @@ import { getSupabaseClient } from "@/lib/supabase/client";
 import type { TeamRow } from "@/lib/types/domain";
 import "./print-clues.css";
 
-type PrintViewMode = "cards" | "key" | "cards_and_key" | "master";
+type PrintViewMode = "cards" | "key" | "cards_and_key" | "zones" | "master";
 
 export default function PrintCluesPage() {
   const router = useRouter();
@@ -30,6 +31,7 @@ export default function PrintCluesPage() {
   const [mode, setMode] = useState<PrintViewMode>("cards_and_key");
   const [stationFilter, setStationFilter] = useState<"ALL" | CoreStationId>(1);
   const [zoneFilter, setZoneFilter] = useState<"ALL" | FinaleZone>("ALL");
+  const [zoneSubMode, setZoneSubMode] = useState<ZonePrintSubMode>("both");
   const [trackLimit, setTrackLimit] = useState<15 | 20>(15);
   const [languageMode, setLanguageMode] = useState<ClueLanguageMode>("both");
   const [showPrintHelp, setShowPrintHelp] = useState(true);
@@ -42,7 +44,6 @@ export default function PrintCluesPage() {
     }
     setAuthorized(true);
 
-    // Optionally fetch live teams so Volunteer Key displays registered team numbers
     const supabase = getSupabaseClient(s);
     void supabase
       .from("teams")
@@ -65,6 +66,7 @@ export default function PrintCluesPage() {
 
   const selectedSpec = stationFilter === "ALL" ? null : stationPrintConfig[stationFilter];
   const selectedLayout = selectedSpec ? computeSheetLayout(selectedSpec) : null;
+  const isClueMode = mode === "cards" || mode === "key" || mode === "cards_and_key";
 
   return (
     <div className="print-clues-root min-h-[100dvh] bg-bg text-text p-4">
@@ -80,7 +82,7 @@ export default function PrintCluesPage() {
               Back
             </button>
             <div>
-              <h1 className="text-sm font-bold">Parchment Clue Printables &amp; Volunteer Keys</h1>
+              <h1 className="text-sm font-bold">Parchment Clue Printables, Zone Signs &amp; Keys</h1>
               <p className="text-xs text-muted">
                 Zero track/station tags on clue faces · Bilingual EN + தமிழ் · A4 auto-reflow
               </p>
@@ -141,7 +143,18 @@ export default function PrintCluesPage() {
               }
             >
               <ClipboardCheck className="w-3.5 h-3.5" />
-              <span>Volunteer Key Only</span>
+              <span>Volunteer Key</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode("zones")}
+              className={
+                "px-2.5 py-1.5 rounded-[8px] font-semibold inline-flex items-center gap-1 " +
+                (mode === "zones" ? "bg-accent text-white" : "text-muted")
+              }
+            >
+              <MapPin className="w-3.5 h-3.5" />
+              <span>Zone Signs &amp; Tokens</span>
             </button>
             <button
               type="button"
@@ -166,7 +179,7 @@ export default function PrintCluesPage() {
             <option value={20}>Tracks 1–20 (20 Teams)</option>
           </select>
 
-          {mode !== "master" ? (
+          {isClueMode ? (
             <>
               <select
                 value={String(stationFilter)}
@@ -203,22 +216,37 @@ export default function PrintCluesPage() {
               </select>
             </>
           ) : (
-            <select
-              value={zoneFilter}
-              onChange={(e) => setZoneFilter(e.target.value as "ALL" | FinaleZone)}
-              aria-label="Filter by finale zone"
-              className="h-9 px-2.5 rounded-card border border-border bg-bg font-medium"
-            >
-              <option value="ALL">All Finale Zones (A, B, C)</option>
-              <option value="Zone A">Zone A only</option>
-              <option value="Zone B">Zone B only</option>
-              <option value="Zone C">Zone C only</option>
-            </select>
+            <>
+              <select
+                value={zoneFilter}
+                onChange={(e) => setZoneFilter(e.target.value as "ALL" | FinaleZone)}
+                aria-label="Filter by finale zone"
+                className="h-9 px-2.5 rounded-card border border-border bg-bg font-medium"
+              >
+                <option value="ALL">All Finale Zones (A, B, C)</option>
+                <option value="Zone A">Zone A — High Ground</option>
+                <option value="Zone B">Zone B — Outer Wall</option>
+                <option value="Zone C">Zone C — Inner Room</option>
+              </select>
+
+              {mode === "zones" && (
+                <select
+                  value={zoneSubMode}
+                  onChange={(e) => setZoneSubMode(e.target.value as ZonePrintSubMode)}
+                  aria-label="Zone printable type"
+                  className="h-9 px-2.5 rounded-card border border-border bg-bg font-medium"
+                >
+                  <option value="both">Zone Signs + Box Tokens</option>
+                  <option value="signs">Zone Signs Only (A4 Posters)</option>
+                  <option value="tokens">Box Verification Slips Only</option>
+                </select>
+              )}
+            </>
           )}
         </div>
 
         {/* Active station physical dimension readout */}
-        {mode !== "master" && selectedSpec && selectedLayout && (
+        {isClueMode && selectedSpec && selectedLayout && (
           <div className="text-xs text-muted bg-bg border border-border rounded-card px-3 py-2 flex flex-wrap items-center justify-between gap-2">
             <span>
               <strong>S{selectedSpec.stationId} ({selectedSpec.stationName}):</strong>{" "}
@@ -247,7 +275,7 @@ export default function PrintCluesPage() {
       </div>
 
       {/* PRINTABLE A4 SHEETS: PARTICIPANT CLUE CARDS & VOLUNTEER KEYS */}
-      {mode !== "master" && (
+      {isClueMode && (
         <div className="overflow-x-auto pb-8 print:overflow-visible print:pb-0">
           {stationsToPrint.map((stId) => {
             const spec = stationPrintConfig[stId];
@@ -300,6 +328,15 @@ export default function PrintCluesPage() {
         </div>
       )}
 
+      {/* ZONE SIGNS & UNLOCK-CODE BOX TOKENS */}
+      {mode === "zones" && (
+        <ZonePrintables
+          tracks={activeTracks}
+          zoneFilter={zoneFilter}
+          subMode={zoneSubMode}
+        />
+      )}
+
       {/* STATION 6 MASTER ANSWER & PROP SHEET */}
       {mode === "master" && (
         <section className="volunteer-key-sheet">
@@ -326,7 +363,7 @@ export default function PrintCluesPage() {
 
           <p style={{ margin: "0 0 10px 0", fontSize: "8.5pt", color: "#222222" }}>
             <strong>Shared Prop Kit:</strong> Paper cups (12), balloons (2), water bottle, index
-            cards &amp; markers, phone flashlight, ping-pong balls/pebbles (5), tape line, Bible.
+            cards &amp; markers, phone flashlight, ping-pong balls/pebbles (5), tape line.
           </p>
 
           <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
