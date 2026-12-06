@@ -382,7 +382,7 @@ export function computeOpsBoard(params: {
 
   const cardByStation = new Map(stationCards.map((c) => [c.station_id, c]));
 
-  const routes: DispatchRouteCard[] = Array.from({ length: 7 }, (_, route) => {
+  const routes: DispatchRouteCard[] = Array.from({ length: 5 }, (_, route) => {
     const firstStationId = getEffectiveRoute(route)[0]!;
     const card = cardByStation.get(firstStationId);
     const waiting = activeTeams

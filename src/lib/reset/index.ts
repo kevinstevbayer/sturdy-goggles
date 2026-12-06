@@ -95,30 +95,39 @@ export function deriveStationState(params: {
 }
 
 /**
- * Route r (0..6) visits stations ((r + i) mod 7) + 1 for i = 0..6.
+ * 6-Station Format (5 Core + 1 Secret Finale):
+ * Route r (0..4 => A..E) rotates through Stations 1..5, then ALWAYS finishes at Station 6.
  */
 export function getRouteOrder(route: number): number[] {
-  const norm = ((route % 7) + 7) % 7;
-  return Array.from({ length: 7 }, (_, i) => ((norm + i) % 7) + 1);
+  const norm = ((route % 5) + 5) % 5;
+  const core = Array.from({ length: 5 }, (_, i) => ((norm + i) % 5) + 1);
+  return [...core, 6];
 }
 
 /**
- * Returns the next expected station ID on a team's route given stations already played.
+ * Returns the effective 6-station route order, honoring route_override when set.
  */
 export function getEffectiveRoute(route: number, routeOverride?: number[] | null): number[] {
-  if (Array.isArray(routeOverride) && routeOverride.length === 7) {
+  if (Array.isArray(routeOverride) && routeOverride.length === 6) {
     return routeOverride;
   }
   return getRouteOrder(route);
 }
 
+/**
+ * Moves a core station (1..5) to the end of the core rotation while keeping Station 6 (Finale) last.
+ */
 export function moveStationToEnd(
   route: number,
   stationId: number,
   routeOverride?: number[] | null
 ): number[] {
   const current = getEffectiveRoute(route, routeOverride);
-  return [...current.filter((id) => id !== stationId), stationId];
+  if (stationId === 6) {
+    return [...current.filter((id) => id !== 6), 6];
+  }
+  const core = current.filter((id) => id !== 6 && id !== stationId);
+  return [...core, stationId, 6];
 }
 
 export function getExpectedNextStation(

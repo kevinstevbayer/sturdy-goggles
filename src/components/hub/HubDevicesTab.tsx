@@ -198,7 +198,7 @@ export function HubDevicesTab({
               className="h-10 px-2.5 rounded-card border border-border bg-bg"
             >
               <option value="all">All stations</option>
-              {[1, 2, 3, 4, 5, 6, 7].map((id) => (
+              {[1, 2, 3, 4, 5, 6].map((id) => (
                 <option key={id} value={String(id)}>
                   Station {id}
                 </option>

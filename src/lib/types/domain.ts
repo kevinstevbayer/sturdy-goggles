@@ -36,6 +36,7 @@ export interface ProgressStepperConfig {
 }
 
 export interface StationHelperConfig {
+  label?: string;
   id: string;
   type: "hold_overlay" | "counter" | "hover_reset";
   hold_s?: number;
@@ -75,6 +76,7 @@ export interface TeamPublic {
   token: string;
   route: number;
   route_override?: number[] | null;
+  quest_track_id?: number | null;
   withdrawn: boolean;
 }
 

@@ -7,14 +7,14 @@ interface CourseMapProps {
   onSelectStation?: (stationId: number) => void;
 }
 
+// 5 Core Stations (S1-S5) in an outer pentagon loop + Station 6 (Secret Finale) in the center
 const COORDS: Record<number, { x: number; y: number }> = {
-  1: { x: 240, y: 38 },
-  2: { x: 375, y: 82 },
-  3: { x: 410, y: 185 },
-  4: { x: 315, y: 265 },
-  5: { x: 165, y: 265 },
-  6: { x: 70, y: 185 },
-  7: { x: 105, y: 82 }
+  1: { x: 240, y: 42 },
+  2: { x: 405, y: 120 },
+  3: { x: 345, y: 262 },
+  4: { x: 135, y: 262 },
+  5: { x: 75, y: 120 },
+  6: { x: 240, y: 162 }
 };
 
 export function CourseMap({ stations, onSelectStation }: CourseMapProps) {
@@ -23,17 +23,18 @@ export function CourseMap({ stations, onSelectStation }: CourseMapProps) {
   return (
     <div className="bg-surface border border-border rounded-card p-3 shadow-soft">
       <div className="flex items-center justify-between mb-1 px-1">
-        <span className="text-xs font-semibold text-muted uppercase">Live 7-Station Loop</span>
-        <span className="text-[11px] text-muted">S1 → S2 → … → S7 → S1</span>
+        <span className="text-xs font-semibold text-muted uppercase">Live 5+1 Course Map</span>
+        <span className="text-[11px] text-muted">S1–S5 Rotation → S6 Secret Finale</span>
       </div>
-      <svg viewBox="0 0 480 305" className="w-full max-h-60" role="img" aria-label="7-Station Course Loop">
-        {[1, 2, 3, 4, 5, 6, 7].map((id) => {
-          const nextId = (id % 7) + 1;
+      <svg viewBox="0 0 480 310" className="w-full max-h-64" role="img" aria-label="6-Station Course Map">
+        {/* Outer loop connecting S1 -> S2 -> S3 -> S4 -> S5 -> S1 */}
+        {[1, 2, 3, 4, 5].map((id) => {
+          const nextId = (id % 5) + 1;
           const a = COORDS[id]!;
           const b = COORDS[nextId]!;
           return (
             <line
-              key={id}
+              key={"loop-" + id}
               x1={a.x}
               y1={a.y}
               x2={b.x}
@@ -45,8 +46,28 @@ export function CourseMap({ stations, onSelectStation }: CourseMapProps) {
           );
         })}
 
+        {/* Subtle spokes leading from S1-S5 into Center Finale S6 */}
+        {[1, 2, 3, 4, 5].map((id) => {
+          const a = COORDS[id]!;
+          const c = COORDS[6]!;
+          return (
+            <line
+              key={"spoke-" + id}
+              x1={a.x}
+              y1={a.y}
+              x2={c.x}
+              y2={c.y}
+              stroke="var(--color-border)"
+              strokeOpacity="0.45"
+              strokeWidth="1.5"
+              strokeDasharray="3 4"
+            />
+          );
+        })}
+
         {stations.map((st) => {
-          const pos = COORDS[st.station_id] ?? { x: 240, y: 150 };
+          const pos = COORDS[st.station_id] ?? { x: 240, y: 162 };
+          const isFinale = st.station_id === 6;
           const fill =
             st.admin_state !== "open"
               ? "var(--color-warning)"
@@ -67,20 +88,20 @@ export function CourseMap({ stations, onSelectStation }: CourseMapProps) {
               <circle
                 cx={pos.x}
                 cy={pos.y}
-                r="26"
+                r={isFinale ? 32 : 26}
                 fill="var(--color-surface)"
                 stroke={fill}
-                strokeWidth="4"
+                strokeWidth={isFinale ? 5 : 4}
               />
               <text
                 x={pos.x}
-                y={pos.y - 2}
+                y={pos.y - 3}
                 textAnchor="middle"
                 fill="var(--color-text)"
-                fontSize="12"
+                fontSize={isFinale ? "12" : "12"}
                 fontWeight="700"
               >
-                S{st.station_id}
+                {isFinale ? "S6 ★" : "S" + st.station_id}
               </text>
               <text
                 x={pos.x}

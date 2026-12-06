@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { computeOpsBoard } from "./index";
 import type { AttemptRow, StationConfig, TeamRow } from "@/lib/types/domain";
 
-const STATIONS: StationConfig[] = Array.from({ length: 7 }, (_, idx) => ({
+const STATIONS: StationConfig[] = Array.from({ length: 6 }, (_, idx) => ({
   id: idx + 1,
   name: "Station " + (idx + 1),
   widget: "stopwatch_progress",
@@ -21,7 +21,7 @@ function makeTeam(num: number, overrides: Partial<TeamRow> = {}): TeamRow {
     church: "Church " + num,
     team_name: null,
     token: "TOK0000" + num,
-    route: (num - 1) % 7,
+    route: (num - 1) % 5,
     checked_in_at: "2027-01-10T09:00:00Z",
     started_at: null,
     finished_at: null,
@@ -266,7 +266,7 @@ describe("computeOpsBoard (alerts, off-route inbound & continuous dispatch)", ()
   it("respects route_override, paused stations, holdLaunches, and cutoffAtIso", () => {
     const nowMs = Date.parse("2027-01-10T10:00:00Z");
     const teams = [
-      makeTeam(1, { route_override: [2, 3, 4, 5, 6, 7, 1] })
+      makeTeam(1, { route_override: [2, 3, 4, 5, 1, 6] })
     ];
 
     const snap = computeOpsBoard({

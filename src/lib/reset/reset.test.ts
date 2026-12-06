@@ -118,10 +118,11 @@ describe("reset stats, station state & route order", () => {
     ).toBe("ready");
   });
 
-  it("computes route order and expected next station", () => {
-    expect(getRouteOrder(0)).toEqual([1, 2, 3, 4, 5, 6, 7]);
-    expect(getRouteOrder(2)).toEqual([3, 4, 5, 6, 7, 1, 2]);
+  it("computes 5+1 route order (S1-S5 rotation with S6 Finale always last)", () => {
+    expect(getRouteOrder(0)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(getRouteOrder(2)).toEqual([3, 4, 5, 1, 2, 6]);
     expect(getExpectedNextStation(2, [3, 4])).toBe(5);
-    expect(getExpectedNextStation(2, [3, 4, 5, 6, 7, 1, 2])).toBeNull();
+    expect(getExpectedNextStation(2, [3, 4, 5, 1, 2])).toBe(6);
+    expect(getExpectedNextStation(2, [3, 4, 5, 1, 2, 6])).toBeNull();
   });
 });

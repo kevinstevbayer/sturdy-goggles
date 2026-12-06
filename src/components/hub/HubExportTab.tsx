@@ -75,7 +75,7 @@ export function HubExportTab({
         teams,
         scoring,
         heartbeats,
-        stationCount: stations.length || 7,
+        stationCount: stations.length || 6,
         nowMs: Date.now()
       }),
     [teams, scoring, heartbeats, stations.length]

@@ -1250,7 +1250,7 @@ export function HostApp() {
               <div className="flex items-baseline justify-between">
                 <span className="text-3xl font-bold tabular-nums">Team #{selectedTeam.number}</span>
                 <span className="text-sm font-medium text-muted">
-                  {t("host.route_label")} {String.fromCharCode(65 + (selectedTeam.route % 7))}
+                  {t("host.route_label")} {String.fromCharCode(65 + (((selectedTeam.route % 5) + 5) % 5))}
                 </span>
               </div>
               <p className="text-base font-medium">{selectedTeam.church}</p>
@@ -1352,7 +1352,7 @@ export function HostApp() {
                       onClick={() => setCounters((c) => ({ ...c, [h.id]: (c[h.id] ?? 0) + 1 }))}
                       className="w-full h-14 rounded-card border border-border bg-surface text-text font-semibold tabular-nums"
                     >
-                      {t("host.drop_counter")} ({counters[h.id] ?? 0})
+                      {h.label ?? t("host.drop_counter")} ({counters[h.id] ?? 0})
                     </button>
                   );
                 }

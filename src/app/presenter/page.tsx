@@ -258,7 +258,7 @@ export default function PresenterPage() {
 
                   <div className="flex items-center gap-6 shrink-0 tabular-nums">
                     <span className="text-xs text-muted hidden sm:inline">
-                      {row.stations_played}/{stations.length || 7} stns
+                      {row.stations_played}/{stations.length || 6} stns
                     </span>
                     <span className="text-xl font-extrabold text-accent">
                       {row.grand_total.toFixed(1)}

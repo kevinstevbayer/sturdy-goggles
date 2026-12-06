@@ -351,7 +351,7 @@ export function HubApp() {
       computeThroughputForecast({
         teams,
         attempts,
-        stationCount: stations.length || 7,
+        stationCount: stations.length || 6,
         cutoffAtIso: settings?.cutoff_at ?? null,
         nowMs
       }),
@@ -517,6 +517,8 @@ export function HubApp() {
       church: newChurch.trim(),
       team_name: newTeamName.trim() || null,
       token: randomTeamToken(),
+      route: (num - 1) % 5,
+      quest_track_id: ((num - 1) % 20) + 1,
       checked_in_at: new Date().toISOString()
     });
 
@@ -1068,6 +1070,8 @@ export function HubApp() {
                       church: r.church,
                       team_name: r.team_name,
                       token: randomTeamToken(),
+                      route: (r.number - 1) % 5,
+                      quest_track_id: ((r.number - 1) % 20) + 1,
                       checked_in_at: new Date().toISOString()
                     }));
                     const { error } = await supabase.from("teams").insert(payload);
@@ -1138,7 +1142,7 @@ export function HubApp() {
                       <span className="font-semibold tabular-nums">#{tm.number}</span>{" "}
                       <span>{tm.church}</span>{" "}
                       <span className="text-muted text-xs">
-                        (Route {String.fromCharCode(65 + (tm.route % 7))} · {tm.token})
+                        (Route {String.fromCharCode(65 + (((tm.route % 5) + 5) % 5))} · Track #{tm.quest_track_id ?? (((tm.number - 1) % 20) + 1)} · {tm.token})
                       </span>
                       {tm.duel_won && (
                         <span className="ml-2 px-1.5 py-0.5 rounded bg-accent/15 text-accent text-xs font-semibold">
@@ -1198,9 +1202,9 @@ export function HubApp() {
                         className="h-9 px-2 rounded-card border border-border bg-bg text-xs text-muted"
                       >
                         <option value="">Move stn to end...</option>
-                        {[1, 2, 3, 4, 5, 6, 7].map((id) => (
+                        {[1, 2, 3, 4, 5].map((id) => (
                           <option key={id} value={id}>
-                            Move S{id} to end
+                            Move S{id} to end (before S6)
                           </option>
                         ))}
                       </select>
@@ -1302,7 +1306,7 @@ export function HubApp() {
                   className="h-8 px-2 rounded-card border border-border bg-surface"
                 >
                   <option value="ALL">All stations</option>
-                  {[1, 2, 3, 4, 5, 6, 7].map((id) => (
+                  {[1, 2, 3, 4, 5, 6].map((id) => (
                     <option key={id} value={String(id)}>S{id}</option>
                   ))}
                 </select>
