@@ -28,6 +28,7 @@ import {
   ArrowUp,
   MessageSquarePlus,
   MonitorPlay,
+  Rocket,
   Search,
   Trophy,
   Upload,
@@ -61,6 +62,8 @@ import { HubRolesTab } from "@/components/hub/HubRolesTab";
 import { HubStationsTab } from "@/components/hub/HubStationsTab";
 import { HubDevicesTab } from "@/components/hub/HubDevicesTab";
 import { HubCommandPalette } from "@/components/hub/HubCommandPalette";
+import { HubPreflightModal } from "@/components/hub/HubPreflightModal";
+import { evaluateGoLivePreflight } from "@/lib/ops/preflight";
 import { computeRankDelta, useLowEnd } from "@/lib/motion";
 import { getQuestTrack } from "@/lib/quests/catalog";
 import { CourseMap } from "@/components/ops/CourseMap";
@@ -112,6 +115,7 @@ export function HubApp() {
   const [firstAidInput, setFirstAidInput] = useState("");
   const [cutoffInput, setCutoffInput] = useState("");
   const [cmdOpen, setCmdOpen] = useState(false);
+  const [preflightOpen, setPreflightOpen] = useState(false);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkCsvText, setBulkCsvText] = useState("");
   const [bulkMsg, setBulkMsg] = useState<string | null>(null);
@@ -802,6 +806,31 @@ export function HubApp() {
                 </span>
               </div>
               <div className="flex flex-wrap items-center gap-2">
+                {(() => {
+                  const pf = evaluateGoLivePreflight({
+                    heartbeats,
+                    stationAdminStates,
+                    attempts,
+                    teams,
+                    settings,
+                    nowMs
+                  });
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => setPreflightOpen(true)}
+                      className={
+                        "h-10 px-3 rounded-card border text-xs font-semibold inline-flex items-center gap-1.5 " +
+                        (pf.allPassed
+                          ? "border-success/50 bg-success/10 text-success"
+                          : "border-warning/60 bg-warning/10 text-warning")
+                      }
+                    >
+                      <Rocket className="w-4 h-4" />
+                      <span>Go Live ({pf.passedCount}/{pf.totalCount})</span>
+                    </button>
+                  );
+                })()}
                 <button
                   type="button"
                   onClick={() => router.push("/presenter")}
@@ -2115,6 +2144,21 @@ export function HubApp() {
           </div>
         </div>
       )}
+
+      <HubPreflightModal
+        open={preflightOpen}
+        onClose={() => setPreflightOpen(false)}
+        session={session}
+        heartbeats={heartbeats}
+        stationAdminStates={stationAdminStates}
+        attempts={attempts}
+        teams={teams}
+        settings={settings}
+        nowMs={nowMs}
+        onRefresh={() => loadAll(session)}
+        onSwitchToLive={() => handleSettingPatch({ event_state: "live" }, "hub_preflight_go_live")}
+        onOpenSettings={() => setTab("settings")}
+      />
 
       <HubCommandPalette
         open={cmdOpen}

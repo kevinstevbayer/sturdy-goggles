@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowDown, ArrowUp, Maximize2, Minus, Trophy } from "lucide-react";
+import { ArrowDown, ArrowUp, Award, Maximize2, Minus, RotateCcw, Sparkles, Trophy } from "lucide-react";
 import { motion } from "motion/react";
 import { BrandMark } from "@/components/ui/BrandMark";
 import { ExperienceToggle } from "@/components/ui/ExperienceToggle";
@@ -33,6 +33,9 @@ export default function PresenterPage() {
   const [stationAdminStates, setStationAdminStates] = useState<StationAdminStateRow[]>([]);
   const [settings, setSettings] = useState<EventSettingsRow | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [podiumMode, setPodiumMode] = useState(false);
+  // 0 = hidden, 1 = 3rd revealed, 2 = 2nd revealed, 3 = 1st (Champion) revealed
+  const [revealStep, setRevealStep] = useState<0 | 1 | 2 | 3>(0);
   const prevRanksRef = useRef<Map<string, number>>(new Map());
 
   useEffect(() => {
@@ -169,6 +172,22 @@ export default function PresenterPage() {
         </div>
 
         <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => {
+              setPodiumMode((v) => !v);
+              setRevealStep(0);
+            }}
+            className={
+              "h-9 px-3.5 rounded-card border text-xs font-bold inline-flex items-center gap-1.5 " +
+              (podiumMode
+                ? "bg-accent text-white border-accent"
+                : "border-accent/50 bg-accent/10 text-accent")
+            }
+          >
+            <Award className="w-4 h-4" />
+            <span>{podiumMode ? "Exit Podium Reveal" : "Podium Reveal"}</span>
+          </button>
           <ExperienceToggle compact />
           <button
             type="button"
@@ -188,7 +207,143 @@ export default function PresenterPage() {
         </div>
       </header>
 
-      {/* Main Split: Top Leaderboard + Live Station Strip */}
+      {/* DRAMATIC PODIUM REVEAL STAGE (3rd -> 2nd -> 1st) */}
+      {podiumMode ? (
+        <main className="flex-1 flex flex-col justify-between items-center gap-8 py-4 max-w-5xl w-full mx-auto">
+          <div className="text-center space-y-2">
+            <p className="text-xs font-bold uppercase tracking-[0.2em] text-accent">
+              Closing Ceremony · Top 3 Podium
+            </p>
+            <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight">
+              {revealStep === 3
+                ? "Congratulations to Our Champions!"
+                : "Ready for the Official Podium Reveal"}
+            </h1>
+          </div>
+
+          {(() => {
+            const top3 = [
+              { place: 2, row: scoring.leaderboard[1] ?? null, reqStep: 2, medal: "2nd Place", heightCls: "min-h-[250px]", borderCls: "border-slate-400/70" },
+              { place: 1, row: scoring.leaderboard[0] ?? null, reqStep: 3, medal: "1st Place · Champion", heightCls: "min-h-[300px]", borderCls: "border-amber-400" },
+              { place: 3, row: scoring.leaderboard[2] ?? null, reqStep: 1, medal: "3rd Place", heightCls: "min-h-[220px]", borderCls: "border-amber-700/60" }
+            ];
+
+            return (
+              <div className="w-full grid grid-cols-1 md:grid-cols-3 gap-6 items-end">
+                {top3.map((slot) => {
+                  const isRevealed = revealStep >= slot.reqStep;
+                  const isChampion = slot.place === 1;
+
+                  return (
+                    <motion.div
+                      key={slot.place}
+                      initial={false}
+                      animate={
+                        experience === "animated"
+                          ? isRevealed
+                            ? { opacity: 1, y: 0, scale: isChampion ? 1.03 : 1 }
+                            : { opacity: 0.72, y: 8, scale: 0.98 }
+                          : undefined
+                      }
+                      transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+                      className={
+                        "rounded-card border-2 bg-surface p-6 shadow-soft flex flex-col justify-between items-center text-center " +
+                        slot.heightCls +
+                        " " +
+                        (isRevealed ? slot.borderCls : "border-dashed border-border")
+                      }
+                    >
+                      <span
+                        className={
+                          "px-3 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider " +
+                          (isRevealed && isChampion
+                            ? "bg-amber-400/20 text-amber-600 dark:text-amber-300"
+                            : "bg-accent/15 text-accent")
+                        }
+                      >
+                        {slot.medal}
+                      </span>
+
+                      {isRevealed && slot.row ? (
+                        <div className="space-y-2 py-4">
+                          {isChampion && (
+                            <div className="flex justify-center text-amber-500">
+                              <Trophy className="w-10 h-10" />
+                            </div>
+                          )}
+                          <p className="text-3xl font-black tabular-nums">
+                            Team #{slot.row.team_number}
+                          </p>
+                          <p className="text-xl font-bold text-text">{slot.row.church}</p>
+                          {slot.row.team_name && (
+                            <p className="text-sm text-muted">{slot.row.team_name}</p>
+                          )}
+                          <p className="text-2xl font-extrabold text-accent tabular-nums pt-2">
+                            {slot.row.grand_total.toFixed(1)} pts
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="py-8 space-y-2 text-muted">
+                          <Sparkles className="w-8 h-8 mx-auto opacity-40" />
+                          <p className="text-lg font-bold tracking-widest uppercase">
+                            {slot.row ? "Locked" : "—"}
+                          </p>
+                        </div>
+                      )}
+
+                      <div className="w-full pt-3 border-t border-border text-xs text-muted tabular-nums">
+                        {isRevealed && slot.row
+                          ? slot.row.stations_played + "/" + (stations.length || 6) + " stations completed"
+                          : "Awaiting reveal"}
+                      </div>
+                    </motion.div>
+                  );
+                })}
+              </div>
+            );
+          })()}
+
+          {/* MC Reveal Controls */}
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+            {revealStep < 3 ? (
+              <button
+                type="button"
+                onClick={() => setRevealStep((s) => Math.min(3, s + 1) as 0 | 1 | 2 | 3)}
+                className="h-14 px-8 rounded-card bg-accent text-white text-base font-bold inline-flex items-center gap-2 shadow-soft"
+              >
+                <Sparkles className="w-5 h-5" />
+                <span>
+                  {revealStep === 0
+                    ? "Reveal 3rd Place"
+                    : revealStep === 1
+                      ? "Reveal 2nd Place"
+                      : "Reveal 1st Place (Champion!)"}
+                </span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setPodiumMode(false)}
+                className="h-12 px-6 rounded-card bg-success text-white text-sm font-bold"
+              >
+                Show Full Standings
+              </button>
+            )}
+
+            {revealStep > 0 && (
+              <button
+                type="button"
+                onClick={() => setRevealStep(0)}
+                className="h-12 px-4 rounded-card border border-border bg-surface text-xs font-semibold inline-flex items-center gap-1.5"
+              >
+                <RotateCcw className="w-4 h-4" />
+                <span>Reset Reveal</span>
+              </button>
+            )}
+          </div>
+        </main>
+      ) : (
+      /* Main Split: Top Leaderboard + Live Station Strip */
       <main className="flex-1 grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
         <section className="lg:col-span-2 bg-surface border border-border rounded-card shadow-soft overflow-hidden">
           <div className="px-5 py-3.5 border-b border-border flex items-center justify-between">
@@ -325,6 +480,7 @@ export default function PresenterPage() {
           </div>
         </aside>
       </main>
+      )}
     </div>
   );
 }
