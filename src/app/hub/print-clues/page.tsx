@@ -2,13 +2,15 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { BookOpen, ClipboardCheck, Info, MapPin, Printer, Scissors, ShieldCheck } from "lucide-react";
+import { BookOpen, ClipboardCheck, Info, Layers, MapPin, Printer, Scissors, ShieldCheck } from "lucide-react";
 import {
   ParchmentClueCard,
   type ClueLanguageMode
 } from "@/components/print/ParchmentClueCard";
 import { VolunteerKeySheet } from "@/components/print/VolunteerKeySheet";
 import { ZonePrintables, type ZonePrintSubMode } from "@/components/print/ZonePrintables";
+import { HeadsUpPrintables } from "@/components/print/HeadsUpPrintables";
+import type { HeadsUpDifficulty } from "@/lib/quests/headsUpDeck";
 import { loadSession } from "@/lib/auth/session";
 import {
   computeSheetLayout,
@@ -21,7 +23,7 @@ import { getSupabaseClient } from "@/lib/supabase/client";
 import type { TeamRow } from "@/lib/types/domain";
 import "./print-clues.css";
 
-type PrintViewMode = "cards" | "key" | "cards_and_key" | "zones" | "master";
+type PrintViewMode = "cards" | "key" | "cards_and_key" | "zones" | "headsup" | "master";
 
 export default function PrintCluesPage() {
   const router = useRouter();
@@ -34,6 +36,8 @@ export default function PrintCluesPage() {
   const [zoneSubMode, setZoneSubMode] = useState<ZonePrintSubMode>("both");
   const [trackLimit, setTrackLimit] = useState<15 | 20>(15);
   const [languageMode, setLanguageMode] = useState<ClueLanguageMode>("both");
+  const [headsUpDifficulty, setHeadsUpDifficulty] = useState<"ALL" | HeadsUpDifficulty>("ALL");
+  const [showHeadsUpHints, setShowHeadsUpHints] = useState(true);
   const [showPrintHelp, setShowPrintHelp] = useState(true);
 
   useEffect(() => {
@@ -155,6 +159,17 @@ export default function PrintCluesPage() {
             >
               <MapPin className="w-3.5 h-3.5" />
               <span>Zone Signs &amp; Tokens</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode("headsup")}
+              className={
+                "px-2.5 py-1.5 rounded-[8px] font-semibold inline-flex items-center gap-1 " +
+                (mode === "headsup" ? "bg-accent text-white" : "text-muted")
+              }
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span>Heads Up Deck (48)</span>
             </button>
             <button
               type="button"
@@ -326,6 +341,15 @@ export default function PrintCluesPage() {
             );
           })}
         </div>
+      )}
+
+      {/* STATION 5 HEADS UP BIBLICAL CARD DECK (48 CARDS) */}
+      {mode === "headsup" && (
+        <HeadsUpPrintables
+          difficultyFilter={headsUpDifficulty}
+          languageMode={languageMode}
+          showHints={showHeadsUpHints}
+        />
       )}
 
       {/* ZONE SIGNS & UNLOCK-CODE BOX TOKENS */}
