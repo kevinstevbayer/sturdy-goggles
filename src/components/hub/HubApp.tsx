@@ -62,6 +62,7 @@ import { HubStationsTab } from "@/components/hub/HubStationsTab";
 import { HubDevicesTab } from "@/components/hub/HubDevicesTab";
 import { HubCommandPalette } from "@/components/hub/HubCommandPalette";
 import { computeRankDelta, useLowEnd } from "@/lib/motion";
+import { getQuestTrack } from "@/lib/quests/catalog";
 import { CourseMap } from "@/components/ops/CourseMap";
 import { computeThroughputForecast, findPodiumTies, parseBulkTeamsCsv } from "@/lib/ops/forecast";
 import { offlineDb } from "@/lib/offline/db";
@@ -1757,6 +1758,24 @@ export function HubApp() {
               </button>
             )}
           </div>
+
+          {(() => {
+            const track = getQuestTrack(drawerTeam.number, drawerTeam.quest_track_id);
+            return (
+              <div className="p-3 rounded-card bg-accent/10 border border-accent/30 text-xs space-y-1">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-accent">
+                    Quest Track #{track.id} · {track.zone}
+                  </span>
+                  <span className="font-mono font-bold text-accent">{track.unlock_code}</span>
+                </div>
+                <p className="font-semibold text-text">
+                  {track.story} ({track.reference})
+                </p>
+                <p className="text-muted">{track.finale_task}</p>
+              </div>
+            );
+          })()}
 
           <div className="divide-y divide-border text-sm">
             {stations.map((st) => {

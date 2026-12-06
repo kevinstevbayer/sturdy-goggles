@@ -35,6 +35,7 @@ import {
 } from "@/lib/offline/outbox";
 import { getEffectiveRoute } from "@/lib/reset";
 import { getStationBonusPool, selectBonusQuestion } from "@/lib/bonus";
+import { getClueForStation, getQuestTrack, type QuestTrack } from "@/lib/quests/catalog";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import {
   computeElapsedMs,
@@ -200,6 +201,13 @@ export function HostApp() {
   const [largeText, setLargeText] = useState(false);
   const [prefsOpen, setPrefsOpen] = useState(false);
   const [outboxItems, setOutboxItems] = useState<OutboxItem[]>([]);
+  const [handoffClue, setHandoffClue] = useState<{
+    teamNumber: number;
+    trackId: number;
+    zone: string;
+    clue: string;
+  } | null>(null);
+  const [finaleChecks, setFinaleChecks] = useState<boolean[]>([false, false, false]);
 
   const capFiredRef = useRef(false);
   const wakeLockRef = useRef<WakeLockController | null>(null);
@@ -372,7 +380,7 @@ export function HostApp() {
 
       const [{ data: stData }, { data: tmData }, { data: setData }] = await Promise.all([
         supabase.from("stations").select("config").eq("id", s!.station_id!).maybeSingle(),
-        supabase.from("teams_public").select("id,number,church,team_name,token,route,withdrawn"),
+        supabase.from("teams_public").select("id,number,church,team_name,token,route,route_override,quest_track_id,withdrawn"),
         supabase.from("event_settings").select("*").eq("id", 1).maybeSingle()
       ]);
 
@@ -679,6 +687,7 @@ export function HostApp() {
       setBonusCorrect(null);
       setElapsedMs(0);
       setCompleted(false);
+      setFinaleChecks([false, false, false]);
       setPhase("ready");
 
       // Virtual Training Team #000 runs 100% client-side without touching Postgres
@@ -838,6 +847,19 @@ export function HostApp() {
     setUndoError(null);
     setUndoDeadlineMs(Date.now() + 60_000);
     setUndoSecondsLeft(60);
+
+    if (station.id >= 1 && station.id <= 5) {
+      const track = getQuestTrack(selectedTeam.number, selectedTeam.quest_track_id);
+      const clue = getClueForStation(track, station.id);
+      if (clue) {
+        setHandoffClue({
+          teamNumber: selectedTeam.number,
+          trackId: track.id,
+          zone: track.zone,
+          clue
+        });
+      }
+    }
 
     setResetId(crypto.randomUUID());
     setResetStartedAtMs(finalEndMs);
@@ -1149,6 +1171,29 @@ export function HostApp() {
           <p className="text-sm text-muted text-center my-auto">{t("host.no_station_config")}</p>
         ) : phase === "scan" || phase === "reset" ? (
           <div className="space-y-4">
+            {handoffClue && (
+              <div className="bg-accent/10 border-2 border-accent rounded-card p-4 shadow-soft space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold uppercase text-accent">
+                    Hand Clue to Team #{handoffClue.teamNumber} (Track #{handoffClue.trackId})
+                  </span>
+                  <span className="px-2 py-0.5 rounded bg-accent text-white text-[11px] font-bold">
+                    Envelope #{handoffClue.trackId}-S{station.id}
+                  </span>
+                </div>
+                <p className="text-sm font-medium text-text bg-surface border border-border rounded-card p-3">
+                  {handoffClue.clue}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setHandoffClue(null)}
+                  className="w-full h-10 rounded-card bg-accent text-white text-xs font-semibold"
+                >
+                  Clue handed to team
+                </button>
+              </div>
+            )}
+
             {phase === "reset" && resetStartedAtMs !== null && (
               <ResetPanel
                 station={station}
@@ -1266,6 +1311,27 @@ export function HostApp() {
                 </div>
               )}
               <p className="text-sm text-muted pt-2 border-t border-border">{station.rule}</p>
+              {station.id === 6 && (() => {
+                const track: QuestTrack = getQuestTrack(selectedTeam.number, selectedTeam.quest_track_id);
+                return (
+                  <div className="mt-3 p-3.5 rounded-card bg-accent/10 border border-accent/40 space-y-2 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-accent uppercase">
+                        Finale Track #{track.id} · {track.zone}
+                      </span>
+                      <span className="px-2 py-0.5 rounded bg-accent text-white font-mono font-bold">
+                        {track.unlock_code}
+                      </span>
+                    </div>
+                    <p className="text-sm font-bold text-text">
+                      Expected Story: {track.story} ({track.reference})
+                    </p>
+                    <p className="text-text leading-relaxed">
+                      <strong>Unique Task:</strong> {track.finale_task}
+                    </p>
+                  </div>
+                );
+              })()}
             </div>
 
             <div className="safe-pb grid grid-cols-3 gap-3">
@@ -1316,6 +1382,39 @@ export function HostApp() {
                   </p>
                 </div>
               )}
+
+              {station.id === 6 && (() => {
+                const track: QuestTrack = getQuestTrack(selectedTeam.number, selectedTeam.quest_track_id);
+                return (
+                  <div className="mt-3 text-left p-3.5 rounded-card bg-surface border border-accent/50 shadow-soft space-y-2 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-accent">
+                        {track.story} ({track.reference})
+                      </span>
+                      <span className="font-mono font-bold text-accent">{track.unlock_code}</span>
+                    </div>
+                    <p className="text-text">{track.finale_task}</p>
+                    <div className="space-y-1.5 pt-1 border-t border-border">
+                      {track.finale_checklist.map((item, idx) => (
+                        <label key={item} className="flex items-center gap-2 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={finaleChecks[idx] ?? false}
+                            onChange={(e) =>
+                              setFinaleChecks((prev) =>
+                                prev.map((v, i) => (i === idx ? e.target.checked : v))
+                              )
+                            }
+                          />
+                          <span className={finaleChecks[idx] ? "line-through text-muted" : "text-text"}>
+                            {item}
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
 
               {holdRemainingMs > 0 && (
                 <div className="mt-4 p-4 rounded-card bg-warning text-white font-bold text-2xl tabular-nums">
