@@ -49,7 +49,7 @@ test.describe("Offline Outbox & Non-Blocking Reset Panel (Mocked Backend)", () =
           contentType: "application/json",
           body: JSON.stringify({ config: {
               id: 1,
-              name: "A-Frame Walker",
+              name: "Blow In",
               widget: "stopwatch_progress",
               cap_s: 120,
               rank: "time_then_progress",
@@ -104,7 +104,7 @@ test.describe("Offline Outbox & Non-Blocking Reset Panel (Mocked Backend)", () =
     });
 
     await page.goto("/host");
-    await expect(page.getByText("A-Frame Walker")).toBeVisible();
+    await expect(page.getByText("Blow In")).toBeVisible();
 
     // Go offline and submit 3 teams in a row (including scanning during reset panel)
     await context.setOffline(true);

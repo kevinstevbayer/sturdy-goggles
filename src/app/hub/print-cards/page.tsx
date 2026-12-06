@@ -54,7 +54,7 @@ export default function PrintCardsPage() {
 
       <div className="max-w-5xl mx-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 print:grid-cols-2 print:gap-3">
         {teams.map((tm) => {
-          const routeLetter = String.fromCharCode(65 + (tm.route % 7));
+          const routeLetter = String.fromCharCode(65 + (((tm.route % 5) + 5) % 5));
           const order = getRouteOrder(tm.route).join(" → ");
           return (
             <div

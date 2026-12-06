@@ -12,6 +12,7 @@ interface HubCommandPaletteProps {
   onSelectTab: (tab: string) => void;
   onSelectTeam: (teamId: string) => void;
   onPrintCards: () => void;
+  onPrintClues?: () => void;
   onPrintCertificates: () => void;
 }
 
@@ -22,6 +23,7 @@ export function HubCommandPalette({
   onSelectTab,
   onSelectTeam,
   onPrintCards,
+  onPrintClues,
   onPrintCertificates
 }: HubCommandPaletteProps) {
   useEffect(() => {
@@ -99,6 +101,17 @@ export function HubCommandPalette({
               >
                 Print Team QR Cards
               </Command.Item>
+              {onPrintClues && (
+                <Command.Item
+                  onSelect={() => {
+                    onPrintClues();
+                    onOpenChange(false);
+                  }}
+                  className="px-2.5 py-2 rounded-card text-text cursor-pointer aria-selected:bg-accent aria-selected:text-white"
+                >
+                  Print Clue Envelopes &amp; Finale Master Sheet
+                </Command.Item>
+              )}
               <Command.Item
                 onSelect={() => {
                   onPrintCertificates();

@@ -1022,6 +1022,14 @@ export function HubApp() {
                 </button>
                 <button
                   type="button"
+                  onClick={() => router.push("/hub/print-clues")}
+                  className="h-9 px-3 rounded-card border border-accent/50 bg-accent/10 text-accent text-xs font-semibold inline-flex items-center gap-1.5"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>Print Clues</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => router.push("/hub/print-cards")}
                   className="h-9 px-3 rounded-card bg-accent text-white text-xs font-semibold inline-flex items-center gap-1.5"
                 >
@@ -2117,6 +2125,7 @@ export function HubApp() {
           setDrawerTeamId(teamId);
         }}
         onPrintCards={() => router.push("/hub/print-cards")}
+        onPrintClues={() => router.push("/hub/print-clues")}
         onPrintCertificates={() => router.push("/hub/print-certificates")}
       />
 
