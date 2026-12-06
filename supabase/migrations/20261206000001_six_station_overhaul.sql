@@ -7,10 +7,18 @@
 --   5. Heads Up (Biblical)
 --   6. Secret Finale (Treasure Hunt)
 -- Routes A-E (0..4) rotate through Stations 1-5; Station 6 is always last.
--- Adds quest_track_id (1..20) on teams for unique per-team clues & finale tasks.
+-- Converts teams.route from a generated (mod 7) column to a normal column and
+-- adds quest_track_id (1..20) for unique per-team clues & finale tasks.
 -- =============================================================================
 
--- 1. Add quest_track_id to teams and normalize existing routes to 0..4
+-- 1. Convert generated column `route` to a normal column so 5-route updates & inserts work
+ALTER TABLE public.teams
+  ALTER COLUMN route DROP EXPRESSION IF EXISTS;
+
+ALTER TABLE public.teams
+  ALTER COLUMN route SET DEFAULT 0;
+
+-- 2. Add quest_track_id to teams and normalize existing routes to 0..4
 ALTER TABLE public.teams
   ADD COLUMN IF NOT EXISTS quest_track_id int;
 
@@ -18,9 +26,9 @@ UPDATE public.teams
 SET
   quest_track_id = COALESCE(quest_track_id, ((number - 1) % 20) + 1),
   route = ((number - 1) % 5)
-WHERE quest_track_id IS NULL OR route > 4;
+WHERE quest_track_id IS NULL OR route <> ((number - 1) % 5);
 
--- 2. Expose quest_track_id on teams_public (appended at end to preserve column order)
+-- 3. Expose quest_track_id on teams_public (appended at end to preserve column order)
 CREATE OR REPLACE VIEW public.teams_public AS
 SELECT
   t.id,
@@ -35,7 +43,7 @@ SELECT
 FROM public.teams t
 WHERE public.is_active_session();
 
--- 3. Upsert the 6 planned station configurations
+-- 4. Upsert the 6 planned station configurations
 INSERT INTO public.stations (id, config)
 VALUES
   (1, '{
@@ -117,13 +125,13 @@ VALUES
   }'::jsonb)
 ON CONFLICT (id) DO UPDATE SET config = EXCLUDED.config;
 
--- 4. Clean up legacy Station 7 rows
+-- 5. Clean up legacy Station 7 rows
 DELETE FROM public.attempts WHERE station_id = 7;
 DELETE FROM public.station_resets WHERE station_id = 7;
 DELETE FROM public.stations WHERE id = 7;
 DELETE FROM public.role_credentials WHERE role = 'station_7';
 
--- 5. Update get_station_inbound() for 5-station rotation (S1-S5) + Station 6 always last
+-- 6. Update get_station_inbound() for 5-station rotation (S1-S5) + Station 6 always last
 CREATE OR REPLACE FUNCTION public.get_station_inbound(
   p_station_id int DEFAULT NULL
 )
