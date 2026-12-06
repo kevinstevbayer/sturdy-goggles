@@ -44,7 +44,7 @@ import {
   serverAdjustedNow,
   syncServerClock
 } from "@/lib/timer/clock";
-import { computeFinalTimeWithOvertimePenalty } from "@/lib/timer/penalty";
+import { computeFinalTimeWithOvertimePenalty, computeFoulPenalty } from "@/lib/timer/penalty";
 import { WakeLockController } from "@/lib/timer/wakeLock";
 import type {
   AttemptRow,
@@ -207,6 +207,8 @@ export function HostApp() {
     trackId: number;
     zone: string;
     clue: string;
+    nextStationId: number;
+    nextStationLabel: string;
   } | null>(null);
   const [finaleChecks, setFinaleChecks] = useState<boolean[]>([false, false, false]);
 
@@ -828,6 +830,13 @@ export function HostApp() {
     }
     const nowAdj = serverAdjustedNow(clockOffsetMs);
     const finalEndMs = endedAtMs ?? nowAdj;
+    const foulInfo = computeFoulPenalty(station.helpers, counters);
+    const finalSubmittedTimeMs = elapsedMs + foulInfo.foulPenaltyMs;
+    const finalCounters =
+      foulInfo.foulPenaltyS > 0
+        ? { ...counters, foul_penalty_s: foulInfo.foulPenaltyS }
+        : counters;
+
     const payload: AttemptRow = {
       id: attemptId,
       team_id: selectedTeam.id,
@@ -838,9 +847,9 @@ export function HostApp() {
       ended_at: new Date(finalEndMs).toISOString(),
       scored_at: null,
       completed,
-      time_ms: elapsedMs,
+      time_ms: finalSubmittedTimeMs,
       progress: station.widget === "counter_countdown" ? countValue : progress,
-      counters,
+      counters: finalCounters,
       bonus_correct: getStationBonusPool(station).length > 0 ? bonusCorrect : null,
       bonus_question_id: activeBonusQ?.id ?? null,
       variant: stampedVariant,
@@ -861,12 +870,26 @@ export function HostApp() {
     if (station.id >= 1 && station.id <= 5) {
       const track = getQuestTrack(selectedTeam.number, selectedTeam.quest_track_id);
       const clue = getClueForStation(track, station.id);
+      const routeOrder = getEffectiveRoute(selectedTeam.route, selectedTeam.route_override);
+      const currentIdx = routeOrder.indexOf(station.id);
+      const nextStationId =
+        currentIdx >= 0 && currentIdx + 1 < routeOrder.length ? routeOrder[currentIdx + 1]! : 6;
+      const STATION_LABELS: Record<number, string> = {
+        1: "Station 1 (Blow In)",
+        2: "Station 2 (Cup Line)",
+        3: "Station 3 (Leaking Pipe)",
+        4: "Station 4 (Half Pipe)",
+        5: "Station 5 (Heads Up)",
+        6: "All 5 Done! Solve Clues → Secret Zone → Station 6"
+      };
       if (clue) {
         setHandoffClue({
           teamNumber: selectedTeam.number,
           trackId: track.id,
           zone: track.zone,
-          clue
+          clue,
+          nextStationId,
+          nextStationLabel: STATION_LABELS[nextStationId] ?? "Station " + nextStationId
         });
       }
     }
@@ -1194,6 +1217,20 @@ export function HostApp() {
                 <p className="text-sm font-medium text-text bg-surface border border-border rounded-card p-3">
                   {handoffClue.clue}
                 </p>
+                <div
+                  className={
+                    "rounded-card px-3.5 py-2.5 text-xs font-bold flex items-center justify-between gap-2 " +
+                    (handoffClue.nextStationId === 6
+                      ? "bg-success text-white"
+                      : "bg-surface border-2 border-success text-success")
+                  }
+                >
+                  <span>
+                    {handoffClue.nextStationId === 6
+                      ? handoffClue.nextStationLabel
+                      : "Send Team #" + handoffClue.teamNumber + " Next To → " + handoffClue.nextStationLabel}
+                  </span>
+                </div>
                 <button
                   type="button"
                   onClick={() => setHandoffClue(null)}
@@ -1378,6 +1415,15 @@ export function HostApp() {
                 }
                 sublabel={t("host.cap_reached") + ": " + formatClockSeconds(remainingMs)}
               />
+              {(() => {
+                const f = computeFoulPenalty(station.helpers, counters);
+                if (f.foulPenaltyS <= 0) return null;
+                return (
+                  <p className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-danger/15 text-danger text-xs font-bold tabular-nums">
+                    +{f.foulPenaltyS}s foul penalty ({f.foulCount} {f.foulCount === 1 ? "foul" : "fouls"})
+                  </p>
+                );
+              })()}
 
               {station.widget === "counter_countdown" && (
                 <div className="pt-4">
@@ -1461,7 +1507,8 @@ export function HostApp() {
                       onClick={() => setCounters((c) => ({ ...c, [h.id]: (c[h.id] ?? 0) + 1 }))}
                       className="w-full h-14 rounded-card border border-border bg-surface text-text font-semibold tabular-nums"
                     >
-                      {h.label ?? t("host.drop_counter")} ({counters[h.id] ?? 0})
+                      {h.label ?? t("host.drop_counter")}
+                      {h.penalty_s ? " (+" + h.penalty_s + "s)" : ""} ({counters[h.id] ?? 0})
                     </button>
                   );
                 }
@@ -1678,17 +1725,28 @@ export function HostApp() {
                     {completed ? t("host.completed") : t("host.dnf")}
                   </span>
                 </div>
-                <div className="flex justify-between items-center text-sm">
-                  <span className="text-muted">Time</span>
-                  <span className="font-semibold tabular-nums inline-flex items-center gap-2">
-                    {formatDurationMs(elapsedMs)}
-                    {(counters.overtime_penalty_s ?? 0) > 0 && (
-                      <span className="px-2 py-0.5 rounded bg-danger/15 text-danger text-xs font-bold">
-                        +{counters.overtime_penalty_s}s cap penalty
+                {(() => {
+                  const f = computeFoulPenalty(station.helpers, counters);
+                  const totalDisplayMs = elapsedMs + f.foulPenaltyMs;
+                  return (
+                    <div className="flex justify-between items-center text-sm gap-2">
+                      <span className="text-muted">Time</span>
+                      <span className="font-semibold tabular-nums inline-flex flex-wrap items-center justify-end gap-1.5">
+                        {formatDurationMs(totalDisplayMs)}
+                        {f.foulPenaltyS > 0 && (
+                          <span className="px-2 py-0.5 rounded bg-warning/15 text-warning text-xs font-bold">
+                            +{f.foulPenaltyS}s foul
+                          </span>
+                        )}
+                        {(counters.overtime_penalty_s ?? 0) > 0 && (
+                          <span className="px-2 py-0.5 rounded bg-danger/15 text-danger text-xs font-bold">
+                            +{counters.overtime_penalty_s}s cap
+                          </span>
+                        )}
                       </span>
-                    )}
-                  </span>
-                </div>
+                    </div>
+                  );
+                })()}
 
                 {station.widget === "counter_countdown" ? (
                   <div className="flex items-center justify-between pt-2 border-t border-border">

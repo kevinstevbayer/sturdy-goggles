@@ -1,5 +1,6 @@
 "use client";
 
+import { Sparkles, Zap } from "lucide-react";
 import { useExperience } from "@/lib/motion";
 
 export function ExperienceToggle({ compact = false }: { compact?: boolean }) {
@@ -18,11 +19,12 @@ export function ExperienceToggle({ compact = false }: { compact?: boolean }) {
           onClick={() => setExperience("basic")}
           className={
             (compact ? "px-2 py-1 " : "px-2.5 py-1 ") +
-            "rounded-[8px] font-medium " +
+            "rounded-[8px] font-medium inline-flex items-center gap-1 " +
             (experience === "basic" ? "bg-accent text-white" : "text-muted hover:text-text")
           }
         >
-          Basic
+          <Zap className="w-3 h-3" />
+          <span>Basic</span>
         </button>
         <button
           type="button"
@@ -30,11 +32,12 @@ export function ExperienceToggle({ compact = false }: { compact?: boolean }) {
           onClick={() => setExperience("animated")}
           className={
             (compact ? "px-2 py-1 " : "px-2.5 py-1 ") +
-            "rounded-[8px] font-medium " +
+            "rounded-[8px] font-medium inline-flex items-center gap-1 " +
             (experience === "animated" ? "bg-accent text-white" : "text-muted hover:text-text")
           }
         >
-          Animated
+          <Sparkles className="w-3 h-3" />
+          <span>Animated</span>
         </button>
       </div>
     </div>

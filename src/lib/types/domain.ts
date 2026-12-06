@@ -37,6 +37,7 @@ export interface ProgressStepperConfig {
 
 export interface StationHelperConfig {
   label?: string;
+  penalty_s?: number;
   id: string;
   type: "hold_overlay" | "counter" | "hover_reset";
   hold_s?: number;

@@ -13,10 +13,11 @@
   --color-warning: #D97706;
   --color-danger: #DC2626;
 
-  --dur-fast: 140ms;
-  --dur-base: 240ms;
-  --dur-slow: 400ms;
+  --dur-fast: 150ms;
+  --dur-base: 280ms;
+  --dur-slow: 460ms;
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-spring: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -102,42 +103,134 @@ textarea {
   padding-top: max(12px, env(safe-area-inset-top));
 }
 
-/* Animated Experience Mode: smooth interactive transitions & subtle tactile feedback */
-@keyframes ui-fade-slide-in {
+/* =============================================================================
+ * ANIMATED EXPERIENCE MODE — Unmistakable, smooth, responsive motion
+ * ============================================================================= */
+@keyframes ui-card-enter {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(12px) scale(0.985);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translateY(0) scale(1);
   }
 }
 
+@keyframes ui-modal-pop {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes ui-drawer-slide {
+  from {
+    opacity: 0.4;
+    transform: translateX(36px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes ui-status-breathe {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(79, 70, 229, 0.25);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(79, 70, 229, 0);
+  }
+}
+
+@keyframes ui-live-glow {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.28);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(22, 163, 74, 0);
+  }
+}
+
+/* Smooth transitions on interactive controls */
 html[data-experience="animated"] button,
 html[data-experience="animated"] a,
 html[data-experience="animated"] input,
 html[data-experience="animated"] select,
 html[data-experience="animated"] textarea,
-html[data-experience="animated"] [role="button"] {
+html[data-experience="animated"] [role="button"],
+html[data-experience="animated"] tr {
   transition-property: background-color, border-color, color, opacity, transform, box-shadow;
   transition-duration: var(--dur-fast);
-  transition-timing-function: var(--ease-standard);
+  transition-timing-function: var(--ease-spring);
+}
+
+/* Tactile button lift & press */
+html[data-experience="animated"] button:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+html[data-experience="animated"] button.bg-accent:hover:not(:disabled),
+html[data-experience="animated"] button.bg-success:hover:not(:disabled),
+html[data-experience="animated"] button.bg-danger:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 22px -6px rgba(79, 70, 229, 0.35);
 }
 
 html[data-experience="animated"] button:active:not(:disabled) {
-  transform: scale(0.97);
+  transform: scale(0.96);
 }
 
+/* Smooth entrance on all cards & view panels */
+html[data-experience="animated"] .rounded-card.shadow-soft {
+  animation: ui-card-enter var(--dur-base) var(--ease-spring) both;
+  transition: transform var(--dur-base) var(--ease-spring), box-shadow var(--dur-base) var(--ease-spring), border-color var(--dur-fast) ease;
+}
+
+html[data-experience="animated"] .rounded-card.shadow-soft:hover {
+  box-shadow: 0 12px 26px -10px rgba(28, 25, 23, 0.14);
+}
+
+/* Staggered card entrance in grids */
+html[data-experience="animated"] .grid > .rounded-card:nth-child(2) { animation-delay: 35ms; }
+html[data-experience="animated"] .grid > .rounded-card:nth-child(3) { animation-delay: 70ms; }
+html[data-experience="animated"] .grid > .rounded-card:nth-child(4) { animation-delay: 105ms; }
+html[data-experience="animated"] .grid > .rounded-card:nth-child(5) { animation-delay: 140ms; }
+html[data-experience="animated"] .grid > .rounded-card:nth-child(6) { animation-delay: 175ms; }
+
+/* Dialog pop & drawer slide */
 html[data-experience="animated"] [role="dialog"] > div,
 html[data-experience="animated"] [role="dialog"] > form {
-  animation: ui-fade-slide-in var(--dur-base) var(--ease-standard) both;
+  animation: ui-modal-pop var(--dur-base) var(--ease-spring) both;
 }
 
-/* Basic Experience Mode: crisp, instant zero-motion UI */
+html[data-experience="animated"] aside.fixed {
+  animation: ui-drawer-slide var(--dur-base) var(--ease-spring) both;
+}
+
+/* Subtle breathing glow on live status pills */
+html[data-experience="animated"] .rounded-full.bg-success\/15 {
+  animation: ui-live-glow 2.4s ease-in-out infinite;
+}
+
+html[data-experience="animated"] .rounded-full.bg-accent\/15 {
+  animation: ui-status-breathe 2.6s ease-in-out infinite;
+}
+
+/* =============================================================================
+ * BASIC EXPERIENCE MODE — Instant, crisp zero-motion UI (zero animations)
+ * ============================================================================= */
 html[data-experience="basic"] *,
 html[data-experience="basic"] *::before,
 html[data-experience="basic"] *::after {
-  animation-duration: 0ms !important;
-  transition-duration: 0ms !important;
+  animation: none !important;
+  transition: none !important;
+  transform: none !important;
 }

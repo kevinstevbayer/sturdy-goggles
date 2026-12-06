@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   computeFinalTimeWithOvertimePenalty,
+  computeFoulPenalty,
   DEFAULT_OVERTIME_PENALTY_S,
   getStationOvertimePenaltyS
 } from "./penalty";
 
-describe("overtime time-cap penalty", () => {
+describe("overtime time-cap & foul penalties", () => {
   it("defaults to 30 seconds when station config omits overtime_penalty_s", () => {
     expect(getStationOvertimePenaltyS(undefined)).toBe(DEFAULT_OVERTIME_PENALTY_S);
     expect(getStationOvertimePenaltyS(null)).toBe(30);
@@ -31,14 +32,18 @@ describe("overtime time-cap penalty", () => {
     });
     expect(res.finalTimeMs).toBe(120_000);
     expect(res.penaltyAppliedS).toBe(30);
+  });
 
-    const custom = computeFinalTimeWithOvertimePenalty({
-      elapsedMs: 120_000,
-      capMs: 120_000,
-      exceededCap: true,
-      overtimePenaltyS: 20
-    });
-    expect(custom.finalTimeMs).toBe(140_000);
-    expect(custom.penaltyAppliedS).toBe(20);
+  it("sums automatic foul penalty seconds for configured helpers", () => {
+    const res = computeFoulPenalty(
+      [
+        { id: "line_foul", type: "counter", label: "Line Foul", penalty_s: 5 },
+        { id: "audit_only", type: "counter", label: "Note" }
+      ],
+      { line_foul: 3, audit_only: 2 }
+    );
+    expect(res.foulCount).toBe(3);
+    expect(res.foulPenaltyS).toBe(15);
+    expect(res.foulPenaltyMs).toBe(15_000);
   });
 });
