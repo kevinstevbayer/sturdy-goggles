@@ -22,6 +22,8 @@ function truncateText(text: string, maxLen: number): string {
 export function VolunteerKeySheet({ spec, tracks, teams }: VolunteerKeySheetProps) {
   const layout = computeSheetLayout(spec);
   const stId = spec.stationId;
+  const firstTrackId = tracks[0]?.id ?? 1;
+  const lastTrackId = tracks[tracks.length - 1]?.id ?? tracks.length;
 
   // Map quest_track_id -> assigned live teams (if teams are registered)
   const teamsByTrack = new Map<number, number[]>();
@@ -58,16 +60,16 @@ export function VolunteerKeySheet({ spec, tracks, teams }: VolunteerKeySheetProp
           <div>
             Grid: <strong>{layout.cols} cols × {layout.rows} rows</strong> ({layout.cardsPerPage}/page)
           </div>
-          <div>Tracks 1–{tracks.length}</div>
+          <div>Tracks {firstTrackId}–{lastTrackId}</div>
         </div>
       </div>
 
       <p style={{ margin: "0 0 10px 0", fontSize: "8.5pt", lineHeight: 1.4, color: "#222222" }}>
         <strong>Matching cards to this key:</strong> Participant clue faces have{" "}
         <strong>zero visible track/station labels</strong>. Cards print in strict{" "}
-        <strong>Track #1 → #{tracks.length} reading order (left to right, top to bottom)</strong>{" "}
+        <strong>Track #{firstTrackId} → #{lastTrackId} reading order (left to right, top to bottom)</strong>{" "}
         matching the <em>Sheet Pos</em> column below, and a tiny disposable{" "}
-        <code>T01..T{String(tracks.length).padStart(2, "0")}</code> tag sits{" "}
+        <code>T{String(firstTrackId).padStart(2, "0")}..T{String(lastTrackId).padStart(2, "0")}</code> tag sits{" "}
         <strong>outside the top-left cut line</strong> in the trim margin for sorting before trimming.
       </p>
 

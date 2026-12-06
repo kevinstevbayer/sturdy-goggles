@@ -26,6 +26,16 @@ import type { TeamRow } from "@/lib/types/domain";
 import "./print-clues.css";
 
 type PrintViewMode = "cards" | "key" | "cards_and_key" | "zones" | "headsup" | "master";
+type TrackBatchKey = "1-5" | "6-10" | "11-15" | "16-20" | "1-15" | "1-20";
+
+const TRACK_BATCH_RANGES: Record<TrackBatchKey, { start: number; end: number; label: string }> = {
+  "1-5": { start: 1, end: 5, label: "Tracks 1–5 (Batch 1 · Fast Print)" },
+  "6-10": { start: 6, end: 10, label: "Tracks 6–10 (Batch 2 · Fast Print)" },
+  "11-15": { start: 11, end: 15, label: "Tracks 11–15 (Batch 3 · Fast Print)" },
+  "16-20": { start: 16, end: 20, label: "Tracks 16–20 (Batch 4 · Fast Print)" },
+  "1-15": { start: 1, end: 15, label: "All Tracks 1–15 (15 Teams)" },
+  "1-20": { start: 1, end: 20, label: "All Tracks 1–20 (20 Teams)" }
+};
 
 export default function PrintCluesPage() {
   const router = useRouter();
@@ -36,7 +46,7 @@ export default function PrintCluesPage() {
   const [stationFilter, setStationFilter] = useState<"ALL" | CoreStationId>(1);
   const [zoneFilter, setZoneFilter] = useState<"ALL" | FinaleZone>("ALL");
   const [zoneSubMode, setZoneSubMode] = useState<ZonePrintSubMode>("both");
-  const [trackLimit, setTrackLimit] = useState<15 | 20>(15);
+  const [trackBatch, setTrackBatch] = useState<TrackBatchKey>("1-5");
   const [languageMode, setLanguageMode] = useState<ClueLanguageMode>("both");
   const [duplexBacks, setDuplexBacks] = useState(true);
   const [headsUpDifficulty, setHeadsUpDifficulty] = useState<"ALL" | HeadsUpDifficulty>("ALL");
@@ -63,7 +73,8 @@ export default function PrintCluesPage() {
 
   if (!authorized) return null;
 
-  const activeTracks = QUEST_TRACKS.slice(0, trackLimit);
+  const batchRange = TRACK_BATCH_RANGES[trackBatch];
+  const activeTracks = QUEST_TRACKS.slice(batchRange.start - 1, batchRange.end);
   const stationsToPrint: CoreStationId[] =
     stationFilter === "ALL" ? [1, 2, 3, 4, 5] : [stationFilter];
 
@@ -188,14 +199,17 @@ export default function PrintCluesPage() {
           </div>
 
           <select
-            value={trackLimit}
-            onChange={(e) => setTrackLimit(Number(e.target.value) as 15 | 20)}
-            aria-label="Number of tracks"
-            className="h-9 px-2.5 rounded-card border border-border bg-bg font-medium"
-          >
-            <option value={15}>Tracks 1–15 (15 Teams)</option>
-            <option value={20}>Tracks 1–20 (20 Teams)</option>
-          </select>
+              value={trackBatch}
+              onChange={(e) => setTrackBatch(e.target.value as TrackBatchKey)}
+              aria-label="Track batch"
+              className="h-9 px-2.5 rounded-card border border-border bg-bg font-medium"
+            >
+              {(Object.keys(TRACK_BATCH_RANGES) as TrackBatchKey[]).map((key) => (
+                <option key={key} value={key}>
+                  {TRACK_BATCH_RANGES[key].label}
+                </option>
+              ))}
+            </select>
 
           {isClueMode ? (
             <>
@@ -282,7 +296,7 @@ export default function PrintCluesPage() {
             <span className="font-mono">
               {selectedSpec.cardWidthMm}×{selectedSpec.cardHeightMm}mm · {selectedLayout.cols}×
               {selectedLayout.rows} ({selectedLayout.cardsPerPage}/page ·{" "}
-              {Math.ceil(trackLimit / selectedLayout.cardsPerPage)} sheet(s))
+              {Math.ceil(activeTracks.length / selectedLayout.cardsPerPage)} sheet(s))
             </span>
           </div>
         )}
