@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { AlertTriangle, Battery, CheckCircle2, Radio, RotateCcw, Send, Wifi, WifiOff } from "lucide-react";
+import { filterActiveHeartbeats } from "@/lib/ops/deviceFilter";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import type {
   BroadcastAckRow,
@@ -101,6 +102,11 @@ export function HubDevicesTab({
   }
 
   const openIncidents = incidents.filter((i) => !i.resolved_at);
+  const { visible: activeDevices, hiddenCount: staleHiddenCount } = filterActiveHeartbeats(
+    heartbeats,
+    nowMs,
+    600
+  );
 
   return (
     <div className="p-4 lg:p-6 space-y-6">
@@ -111,14 +117,23 @@ export function HubDevicesTab({
 
       {/* Device Health Board */}
       <section className="space-y-3">
-        <h2 className="text-sm font-semibold text-muted">Active Devices ({heartbeats.length})</h2>
-        {heartbeats.length === 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold text-muted">
+            Active Devices ({activeDevices.length})
+          </h2>
+          {staleHiddenCount > 0 && (
+            <span className="text-[11px] text-muted">
+              {staleHiddenCount} stale/duplicate session(s) offline &gt;10m auto-hidden
+            </span>
+          )}
+        </div>
+        {activeDevices.length === 0 ? (
           <p className="text-sm text-muted bg-surface border border-border rounded-card p-5 text-center">
-            No device heartbeats recorded yet. Heartbeats report every 15s.
+            No active devices in the last 10 minutes. Heartbeats report every 15s.
           </p>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
-            {heartbeats.map((hb) => {
+            {activeDevices.map((hb) => {
               const ageSec = Math.max(0, Math.floor((nowMs - Date.parse(hb.last_seen)) / 1000));
               const isOffline = !hb.online || ageSec > 60;
               const lowBattery = hb.battery_pct !== null && hb.battery_pct < 20 && !hb.charging;
@@ -267,7 +282,7 @@ export function HubDevicesTab({
                 const ackedIds = new Set(
                   broadcastAcks.filter((a) => a.broadcast_id === b.id).map((a) => a.session_id)
                 );
-                const expectedDevices = heartbeats.filter(
+                const expectedDevices = activeDevices.filter(
                   (h) =>
                     h.role !== "hub" &&
                     (b.target === "all" || String(h.station_id ?? "") === b.target)
