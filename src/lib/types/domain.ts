@@ -53,6 +53,7 @@ export interface StationConfig {
   name: string;
   widget: WidgetKind;
   cap_s: number;
+  overtime_penalty_s?: number;
   rank: "time_then_progress" | "count";
   dnf_zero?: boolean;
   bonus_on_dnf?: boolean;

@@ -1,4 +1,4 @@
-const CACHE_NAME = "th2027-ops-v7";
+const CACHE_NAME = "th2027-ops-v8";
 const SHELL_URLS = [
   "/",
   "/login",

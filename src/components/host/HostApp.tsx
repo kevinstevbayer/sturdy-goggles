@@ -44,6 +44,7 @@ import {
   serverAdjustedNow,
   syncServerClock
 } from "@/lib/timer/clock";
+import { computeFinalTimeWithOvertimePenalty } from "@/lib/timer/penalty";
 import { WakeLockController } from "@/lib/timer/wakeLock";
 import type {
   AttemptRow,
@@ -516,10 +517,19 @@ export function HostApp() {
         playBeep(440, 350);
         vibrate([200, 100, 200]);
         setTimeout(() => setCapFlash(false), 600);
+        const { finalTimeMs, penaltyAppliedS } = computeFinalTimeWithOvertimePenalty({
+          elapsedMs: capMs,
+          capMs,
+          exceededCap: true,
+          overtimePenaltyS: station.overtime_penalty_s
+        });
+        if (penaltyAppliedS > 0) {
+          setCounters((c) => ({ ...c, overtime_penalty_s: penaltyAppliedS }));
+        }
         if (station.widget === "counter_countdown") {
-          finishRun(true, capMs);
+          finishRun(true, finalTimeMs);
         } else {
-          finishRun(false, capMs);
+          finishRun(false, finalTimeMs);
         }
         return;
       }
@@ -1470,20 +1480,30 @@ export function HostApp() {
               )}
 
               {station.widget === "counter_countdown" && (
-                <div className="grid grid-cols-3 gap-3">
+                <div className="space-y-3">
+                  <div className="grid grid-cols-3 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setCountValue((v) => Math.max(0, v - 1))}
+                      className="h-16 rounded-card border border-border bg-surface text-xl font-bold"
+                    >
+                      -1
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCountValue((v) => v + 1)}
+                      className="col-span-2 h-16 rounded-card bg-accent text-white text-2xl font-bold"
+                    >
+                      +1
+                    </button>
+                  </div>
                   <button
                     type="button"
-                    onClick={() => setCountValue((v) => Math.max(0, v - 1))}
-                    className="h-16 rounded-card border border-border bg-surface text-xl font-bold"
+                    onClick={() => finishRun(true, elapsedMs)}
+                    className="w-full h-14 rounded-card bg-danger text-white text-base font-semibold flex items-center justify-center gap-2"
                   >
-                    -1
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCountValue((v) => v + 1)}
-                    className="col-span-2 h-16 rounded-card bg-accent text-white text-2xl font-bold"
-                  >
-                    +1
+                    <Square className="w-5 h-5" />
+                    <span>{t("common.stop")}</span>
                   </button>
                 </div>
               )}
@@ -1658,9 +1678,16 @@ export function HostApp() {
                     {completed ? t("host.completed") : t("host.dnf")}
                   </span>
                 </div>
-                <div className="flex justify-between text-sm">
+                <div className="flex justify-between items-center text-sm">
                   <span className="text-muted">Time</span>
-                  <span className="font-semibold tabular-nums">{formatDurationMs(elapsedMs)}</span>
+                  <span className="font-semibold tabular-nums inline-flex items-center gap-2">
+                    {formatDurationMs(elapsedMs)}
+                    {(counters.overtime_penalty_s ?? 0) > 0 && (
+                      <span className="px-2 py-0.5 rounded bg-danger/15 text-danger text-xs font-bold">
+                        +{counters.overtime_penalty_s}s cap penalty
+                      </span>
+                    )}
+                  </span>
                 </div>
 
                 {station.widget === "counter_countdown" ? (
