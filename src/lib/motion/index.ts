@@ -21,19 +21,12 @@ export const MOTION_TOKENS = {
   maxStaggerItems: 8
 };
 
-/**
- * Pure SVG timer ring progress [0..1] for Host stopwatch & Floater tiles.
- */
 export function ringProgress(elapsedMs: number, capMs: number): number {
   if (capMs <= 0) return 1;
   if (elapsedMs <= 0) return 0;
   return Math.min(1, Math.max(0, elapsedMs / capMs));
 }
 
-/**
- * Pure low-end frame-time detector:
- * Auto-triggers when p95 frame time exceeds 24ms over at least 120 sampled frames.
- */
 export function detectLowEndFromFrames(frameTimesMs: number[]): boolean {
   if (frameTimesMs.length < 120) return false;
   const sorted = [...frameTimesMs].sort((a, b) => a - b);
@@ -41,9 +34,6 @@ export function detectLowEndFromFrames(frameTimesMs: number[]): boolean {
   return (sorted[p95Index] ?? 0) > 24;
 }
 
-/**
- * Computes rank delta for leaderboard rows (+n = moved up, -n = moved down).
- */
 export function computeRankDelta(prevRank: number | undefined, nextRank: number): number {
   if (prevRank === undefined) return 0;
   return prevRank - nextRank;
@@ -79,7 +69,6 @@ export function useLowEnd(): {
       setOverrideState(saved);
     }
 
-    // Sample 120 animation frames once while visible
     let rafId = 0;
     let lastTs: number | null = null;
     const samples: number[] = [];
@@ -139,13 +128,21 @@ export function useExperience(): {
       const val = (e as CustomEvent<ExperienceMode>).detail;
       if (val === "basic" || val === "animated") setStored(val);
     };
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === EXP_KEY && (e.newValue === "basic" || e.newValue === "animated")) {
+        setStored(e.newValue);
+      }
+    };
     window.addEventListener("th2027-experience-change", onCustom);
-    return () => window.removeEventListener("th2027-experience-change", onCustom);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener("th2027-experience-change", onCustom);
+      window.removeEventListener("storage", onStorage);
+    };
   }, []);
 
-  const effective: ExperienceMode = reducedMotion
-    ? "basic"
-    : stored ?? (lowEnd ? "basic" : "animated");
+  // Respect explicit user selection; default to basic when OS reduced-motion or low-end is detected
+  const effective: ExperienceMode = stored ?? (reducedMotion || lowEnd ? "basic" : "animated");
 
   useEffect(() => {
     if (typeof document !== "undefined") {
@@ -153,18 +150,14 @@ export function useExperience(): {
     }
   }, [effective]);
 
-  const setExperience = useCallback(
-    (mode: ExperienceMode) => {
-      if (reducedMotion && mode === "animated") return;
-      setStored(mode);
-      if (typeof window !== "undefined") {
-        window.localStorage.setItem(EXP_KEY, mode);
-        document.documentElement.dataset.experience = mode;
-        window.dispatchEvent(new CustomEvent("th2027-experience-change", { detail: mode }));
-      }
-    },
-    [reducedMotion]
-  );
+  const setExperience = useCallback((mode: ExperienceMode) => {
+    setStored(mode);
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem(EXP_KEY, mode);
+      document.documentElement.dataset.experience = mode;
+      window.dispatchEvent(new CustomEvent("th2027-experience-change", { detail: mode }));
+    }
+  }, []);
 
   return { experience: effective, setExperience, reducedMotion, lowEnd };
 }

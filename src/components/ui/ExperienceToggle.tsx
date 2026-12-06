@@ -3,7 +3,7 @@
 import { useExperience } from "@/lib/motion";
 
 export function ExperienceToggle({ compact = false }: { compact?: boolean }) {
-  const { experience, setExperience, reducedMotion } = useExperience();
+  const { experience, setExperience } = useExperience();
 
   return (
     <div className="inline-flex flex-col items-end gap-0.5">
@@ -19,28 +19,24 @@ export function ExperienceToggle({ compact = false }: { compact?: boolean }) {
           className={
             (compact ? "px-2 py-1 " : "px-2.5 py-1 ") +
             "rounded-[8px] font-medium " +
-            (experience === "basic" ? "bg-accent text-white" : "text-muted")
+            (experience === "basic" ? "bg-accent text-white" : "text-muted hover:text-text")
           }
         >
           Basic
         </button>
         <button
           type="button"
-          disabled={reducedMotion}
           aria-pressed={experience === "animated"}
           onClick={() => setExperience("animated")}
           className={
             (compact ? "px-2 py-1 " : "px-2.5 py-1 ") +
-            "rounded-[8px] font-medium disabled:opacity-40 " +
-            (experience === "animated" ? "bg-accent text-white" : "text-muted")
+            "rounded-[8px] font-medium " +
+            (experience === "animated" ? "bg-accent text-white" : "text-muted hover:text-text")
           }
         >
           Animated
         </button>
       </div>
-      {reducedMotion && (
-        <span className="text-[10px] text-muted">Off by device setting</span>
-      )}
     </div>
   );
 }

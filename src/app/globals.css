@@ -13,8 +13,8 @@
   --color-warning: #D97706;
   --color-danger: #DC2626;
 
-  --dur-fast: 120ms;
-  --dur-base: 220ms;
+  --dur-fast: 140ms;
+  --dur-base: 240ms;
   --dur-slow: 400ms;
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
 }
@@ -102,32 +102,42 @@ textarea {
   padding-top: max(12px, env(safe-area-inset-top));
 }
 
-/* Scoped transitions on interactive elements only (replaces global *) */
-button,
-a,
-input,
-select,
-textarea,
-[role="button"] {
-  transition-property: background-color, border-color, color, opacity;
+/* Animated Experience Mode: smooth interactive transitions & subtle tactile feedback */
+@keyframes ui-fade-slide-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+html[data-experience="animated"] button,
+html[data-experience="animated"] a,
+html[data-experience="animated"] input,
+html[data-experience="animated"] select,
+html[data-experience="animated"] textarea,
+html[data-experience="animated"] [role="button"] {
+  transition-property: background-color, border-color, color, opacity, transform, box-shadow;
   transition-duration: var(--dur-fast);
   transition-timing-function: var(--ease-standard);
 }
 
-html[data-experience="basic"] *,
-@media (prefers-reduced-motion: reduce) {
-  * {
-    animation-duration: 0ms !important;
-  }
+html[data-experience="animated"] button:active:not(:disabled) {
+  transform: scale(0.97);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  button,
-  a,
-  input,
-  select,
-  textarea,
-  [role="button"] {
-    transition-duration: 0ms !important;
-  }
+html[data-experience="animated"] [role="dialog"] > div,
+html[data-experience="animated"] [role="dialog"] > form {
+  animation: ui-fade-slide-in var(--dur-base) var(--ease-standard) both;
+}
+
+/* Basic Experience Mode: crisp, instant zero-motion UI */
+html[data-experience="basic"] *,
+html[data-experience="basic"] *::before,
+html[data-experience="basic"] *::after {
+  animation-duration: 0ms !important;
+  transition-duration: 0ms !important;
 }
