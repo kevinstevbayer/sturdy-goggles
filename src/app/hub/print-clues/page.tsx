@@ -2,28 +2,37 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Printer, Scissors, ShieldCheck } from "lucide-react";
-import { BrandMark } from "@/components/ui/BrandMark";
+import { BookOpen, ClipboardCheck, Info, Printer, Scissors, ShieldCheck } from "lucide-react";
+import {
+  ParchmentClueCard,
+  type ClueLanguageMode
+} from "@/components/print/ParchmentClueCard";
+import { VolunteerKeySheet } from "@/components/print/VolunteerKeySheet";
 import { loadSession } from "@/lib/auth/session";
+import {
+  computeSheetLayout,
+  paginateItems,
+  stationPrintConfig,
+  type CoreStationId
+} from "@/lib/print/stationPrintConfig";
 import { QUEST_TRACKS, type FinaleZone } from "@/lib/quests/catalog";
+import { getSupabaseClient } from "@/lib/supabase/client";
+import type { TeamRow } from "@/lib/types/domain";
+import "./print-clues.css";
 
-const STATION_NAMES: Record<1 | 2 | 3 | 4 | 5, string> = {
-  1: "S1 · Blow In",
-  2: "S2 · Cup Line",
-  3: "S3 · Leaking Pipe",
-  4: "S4 · Half Pipe",
-  5: "S5 · Heads Up (Biblical)"
-};
-
-type PrintMode = "clues" | "master";
+type PrintViewMode = "cards" | "key" | "cards_and_key" | "master";
 
 export default function PrintCluesPage() {
   const router = useRouter();
   const [authorized, setAuthorized] = useState(false);
-  const [mode, setMode] = useState<PrintMode>("clues");
-  const [stationFilter, setStationFilter] = useState<"ALL" | 1 | 2 | 3 | 4 | 5>("ALL");
+  const [teams, setTeams] = useState<TeamRow[]>([]);
+
+  const [mode, setMode] = useState<PrintViewMode>("cards_and_key");
+  const [stationFilter, setStationFilter] = useState<"ALL" | CoreStationId>(1);
   const [zoneFilter, setZoneFilter] = useState<"ALL" | FinaleZone>("ALL");
   const [trackLimit, setTrackLimit] = useState<15 | 20>(15);
+  const [languageMode, setLanguageMode] = useState<ClueLanguageMode>("both");
+  const [showPrintHelp, setShowPrintHelp] = useState(true);
 
   useEffect(() => {
     const s = loadSession();
@@ -32,24 +41,35 @@ export default function PrintCluesPage() {
       return;
     }
     setAuthorized(true);
+
+    // Optionally fetch live teams so Volunteer Key displays registered team numbers
+    const supabase = getSupabaseClient(s);
+    void supabase
+      .from("teams")
+      .select("*")
+      .order("number", { ascending: true })
+      .then(({ data }) => {
+        if (data) setTeams(data as TeamRow[]);
+      });
   }, [router]);
 
   if (!authorized) return null;
 
   const activeTracks = QUEST_TRACKS.slice(0, trackLimit);
-  const stationsToPrint: (1 | 2 | 3 | 4 | 5)[] =
+  const stationsToPrint: CoreStationId[] =
     stationFilter === "ALL" ? [1, 2, 3, 4, 5] : [stationFilter];
 
   const filteredMasterTracks = activeTracks.filter(
     (tr) => zoneFilter === "ALL" || tr.zone === zoneFilter
   );
 
-  return (
-    <div className="min-h-[100dvh] bg-bg text-text p-4 print:p-0 print:bg-white">
-      <style>{`@page { size: A4 portrait; margin: 10mm; }`}</style>
+  const selectedSpec = stationFilter === "ALL" ? null : stationPrintConfig[stationFilter];
+  const selectedLayout = selectedSpec ? computeSheetLayout(selectedSpec) : null;
 
-      {/* Non-printing toolbar */}
-      <div className="print:hidden max-w-5xl mx-auto mb-6 bg-surface border border-border rounded-card p-4 shadow-soft space-y-3">
+  return (
+    <div className="print-clues-root min-h-[100dvh] bg-bg text-text p-4">
+      {/* SCREEN-ONLY CONTROLS (hidden completely on print) */}
+      <div className="no-print max-w-5xl mx-auto mb-6 bg-surface border border-border rounded-card p-4 shadow-soft space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <button
@@ -59,47 +79,83 @@ export default function PrintCluesPage() {
             >
               Back
             </button>
-            <BrandMark size="md" />
+            <div>
+              <h1 className="text-sm font-bold">Parchment Clue Printables &amp; Volunteer Keys</h1>
+              <p className="text-xs text-muted">
+                Zero track/station tags on clue faces · Bilingual EN + தமிழ் · A4 auto-reflow
+              </p>
+            </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => window.print()}
-            className="h-10 px-4 rounded-card bg-accent text-white text-xs font-semibold inline-flex items-center gap-1.5"
-          >
-            <Printer className="w-4 h-4" />
-            <span>Print current view</span>
-          </button>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-border text-xs">
-          {/* View mode switcher */}
-          <div className="inline-flex rounded-card border border-border bg-bg p-0.5">
+          <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => setMode("clues")}
+              onClick={() => setShowPrintHelp((v) => !v)}
+              className="h-10 px-3 rounded-card border border-border bg-bg text-xs font-medium inline-flex items-center gap-1.5"
+            >
+              <Info className="w-4 h-4" />
+              <span>How to print</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="h-10 px-4 rounded-card bg-accent text-white text-xs font-semibold inline-flex items-center gap-1.5"
+            >
+              <Printer className="w-4 h-4" />
+              <span>Print / Save PDF</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Mode + Station + Track + Language controls */}
+        <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-border text-xs">
+          <div className="inline-flex flex-wrap rounded-card border border-border bg-bg p-0.5">
+            <button
+              type="button"
+              onClick={() => setMode("cards_and_key")}
               className={
-                "px-3 py-1.5 rounded-[8px] font-semibold inline-flex items-center gap-1.5 " +
-                (mode === "clues" ? "bg-accent text-white" : "text-muted")
+                "px-2.5 py-1.5 rounded-[8px] font-semibold inline-flex items-center gap-1 " +
+                (mode === "cards_and_key" ? "bg-accent text-white" : "text-muted")
+              }
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              <span>Cards + Key</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode("cards")}
+              className={
+                "px-2.5 py-1.5 rounded-[8px] font-semibold inline-flex items-center gap-1 " +
+                (mode === "cards" ? "bg-accent text-white" : "text-muted")
               }
             >
               <Scissors className="w-3.5 h-3.5" />
-              <span>Cut-Out Clue Cards (S1–S5)</span>
+              <span>Clue Cards Only</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode("key")}
+              className={
+                "px-2.5 py-1.5 rounded-[8px] font-semibold inline-flex items-center gap-1 " +
+                (mode === "key" ? "bg-accent text-white" : "text-muted")
+              }
+            >
+              <ClipboardCheck className="w-3.5 h-3.5" />
+              <span>Volunteer Key Only</span>
             </button>
             <button
               type="button"
               onClick={() => setMode("master")}
               className={
-                "px-3 py-1.5 rounded-[8px] font-semibold inline-flex items-center gap-1.5 " +
+                "px-2.5 py-1.5 rounded-[8px] font-semibold inline-flex items-center gap-1 " +
                 (mode === "master" ? "bg-accent text-white" : "text-muted")
               }
             >
               <ShieldCheck className="w-3.5 h-3.5" />
-              <span>Station 6 Master Sheet</span>
+              <span>S6 Master Sheet</span>
             </button>
           </div>
 
-          {/* Track count */}
           <select
             value={trackLimit}
             onChange={(e) => setTrackLimit(Number(e.target.value) as 15 | 20)}
@@ -110,24 +166,42 @@ export default function PrintCluesPage() {
             <option value={20}>Tracks 1–20 (20 Teams)</option>
           </select>
 
-          {mode === "clues" ? (
-            <select
-              value={String(stationFilter)}
-              onChange={(e) =>
-                setStationFilter(
-                  e.target.value === "ALL" ? "ALL" : (Number(e.target.value) as 1 | 2 | 3 | 4 | 5)
-                )
-              }
-              aria-label="Filter by station"
-              className="h-9 px-2.5 rounded-card border border-border bg-bg font-medium"
-            >
-              <option value="ALL">All Stations (S1–S5)</option>
-              {([1, 2, 3, 4, 5] as const).map((id) => (
-                <option key={id} value={String(id)}>
-                  {STATION_NAMES[id]}
-                </option>
-              ))}
-            </select>
+          {mode !== "master" ? (
+            <>
+              <select
+                value={String(stationFilter)}
+                onChange={(e) =>
+                  setStationFilter(
+                    e.target.value === "ALL"
+                      ? "ALL"
+                      : (Number(e.target.value) as CoreStationId)
+                  )
+                }
+                aria-label="Select station"
+                className="h-9 px-2.5 rounded-card border border-border bg-bg font-medium"
+              >
+                <option value="ALL">Print All Stations (S1–S5)</option>
+                {([1, 2, 3, 4, 5] as CoreStationId[]).map((id) => {
+                  const cfg = stationPrintConfig[id];
+                  return (
+                    <option key={id} value={String(id)}>
+                      S{id} · {cfg.stationName} ({cfg.cardWidthMm}×{cfg.cardHeightMm}mm · {cfg.foldStyle})
+                    </option>
+                  );
+                })}
+              </select>
+
+              <select
+                value={languageMode}
+                onChange={(e) => setLanguageMode(e.target.value as ClueLanguageMode)}
+                aria-label="Clue language"
+                className="h-9 px-2.5 rounded-card border border-border bg-bg font-medium"
+              >
+                <option value="both">Bilingual (EN + தமிழ்)</option>
+                <option value="en">English only</option>
+                <option value="ta">தமிழ் only</option>
+              </select>
+            </>
           ) : (
             <select
               value={zoneFilter}
@@ -142,86 +216,143 @@ export default function PrintCluesPage() {
             </select>
           )}
         </div>
+
+        {/* Active station physical dimension readout */}
+        {mode !== "master" && selectedSpec && selectedLayout && (
+          <div className="text-xs text-muted bg-bg border border-border rounded-card px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+            <span>
+              <strong>S{selectedSpec.stationId} ({selectedSpec.stationName}):</strong>{" "}
+              {selectedSpec.formatNote}
+            </span>
+            <span className="font-mono">
+              {selectedSpec.cardWidthMm}×{selectedSpec.cardHeightMm}mm · {selectedLayout.cols}×
+              {selectedLayout.rows} ({selectedLayout.cardsPerPage}/page ·{" "}
+              {Math.ceil(trackLimit / selectedLayout.cardsPerPage)} sheet(s))
+            </span>
+          </div>
+        )}
+
+        {/* Concise How to Print note */}
+        {showPrintHelp && (
+          <div className="text-xs bg-accent/10 border border-accent/30 rounded-card p-3 space-y-1">
+            <p className="font-semibold text-accent">How to Print (Chrome / Edge)</p>
+            <p className="text-text">
+              Paper size: <strong>A4</strong> · Scale: <strong>100%</strong> · Margins:{" "}
+              <strong>None (or Default)</strong> · Options: <strong>Background graphics ON</strong>,{" "}
+              <strong>Headers and footers OFF</strong>. Choose <strong>Save as PDF</strong> first to
+              inspect alignment before printing on white or ivory paper.
+            </p>
+          </div>
+        )}
       </div>
 
-      {/* PRINT MODE 1: CUT-OUT CLUE CARDS GROUPED BY STATION */}
-      {mode === "clues" && (
-        <div className="max-w-5xl mx-auto space-y-8 print:space-y-0">
-          {stationsToPrint.map((stId) => (
-            <section key={stId} className="break-after-page space-y-3">
-              <div className="flex items-center justify-between border-b-2 border-border pb-2 print:border-black">
-                <h1 className="text-base font-bold">
-                  {STATION_NAMES[stId]} — Cut-Out Clue Envelopes (Tracks 1–{trackLimit})
-                </h1>
-                <span className="text-xs text-muted print:text-black">
-                  Hand envelope matching Team&apos;s Track #
-                </span>
-              </div>
+      {/* PRINTABLE A4 SHEETS: PARTICIPANT CLUE CARDS & VOLUNTEER KEYS */}
+      {mode !== "master" && (
+        <div className="overflow-x-auto pb-8 print:overflow-visible print:pb-0">
+          {stationsToPrint.map((stId) => {
+            const spec = stationPrintConfig[stId];
+            const layout = computeSheetLayout(spec);
+            const pages = paginateItems(activeTracks, layout.cardsPerPage);
 
-              <div className="grid grid-cols-2 gap-3">
-                {activeTracks.map((track) => (
-                  <div
-                    key={track.id + "-" + stId}
-                    className="border-2 border-dashed border-border rounded-card p-3.5 bg-surface print:bg-white print:border-black break-inside-avoid space-y-2"
-                  >
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="font-bold uppercase tracking-wide">
-                        Envelope #{track.id}-S{stId}
-                      </span>
-                      <span className="font-mono font-semibold text-muted print:text-black">
-                        Track #{track.id}
-                      </span>
-                    </div>
-                    <p className="text-sm leading-snug font-medium">{track.clues[stId]}</p>
-                  </div>
-                ))}
+            return (
+              <div key={"station-bundle-" + stId}>
+                {(mode === "cards" || mode === "cards_and_key") &&
+                  pages.map((pageTracks, pageIdx) => (
+                    <section
+                      key={"sheet-" + stId + "-" + pageIdx}
+                      className="a4-sheet"
+                      style={{
+                        paddingTop: spec.pageMarginMm + "mm",
+                        paddingBottom: spec.pageMarginMm + "mm",
+                        paddingLeft: spec.pageMarginMm + "mm",
+                        paddingRight: spec.pageMarginMm + "mm"
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: "grid",
+                          gridTemplateColumns:
+                            "repeat(" + layout.cols + ", " + spec.cardWidthMm + "mm)",
+                          gridAutoRows: spec.cardHeightMm + "mm",
+                          columnGap: spec.gapMm + "mm",
+                          rowGap: spec.gapMm + "mm",
+                          justifyContent: "center"
+                        }}
+                      >
+                        {pageTracks.map((track) => (
+                          <ParchmentClueCard
+                            key={track.id + "-" + stId}
+                            track={track}
+                            spec={spec}
+                            languageMode={languageMode}
+                          />
+                        ))}
+                      </div>
+                    </section>
+                  ))}
+
+                {(mode === "key" || mode === "cards_and_key") && (
+                  <VolunteerKeySheet spec={spec} tracks={activeTracks} teams={teams} />
+                )}
               </div>
-            </section>
-          ))}
+            );
+          })}
         </div>
       )}
 
-      {/* PRINT MODE 2: STATION 6 SECRET FINALE MASTER ANSWER & PROP SHEET */}
+      {/* STATION 6 MASTER ANSWER & PROP SHEET */}
       {mode === "master" && (
-        <div className="max-w-5xl mx-auto space-y-4">
-          <div className="border-b-2 border-border pb-2 print:border-black flex items-center justify-between">
+        <section className="volunteer-key-sheet">
+          <div
+            style={{
+              border: "1.5px solid #111111",
+              padding: "8px 12px",
+              marginBottom: "10px",
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center"
+            }}
+          >
             <div>
-              <h1 className="text-lg font-bold">
-                Station 6 (Secret Finale) — Master Answer &amp; Task Sheet
-              </h1>
-              <p className="text-xs text-muted print:text-black">
-                Shared Prop Kit: Paper cups (12), balloons (2), water bottle, index cards &amp; markers,
-                phone flashlight, ping-pong balls/pebbles (5), tape line, Bible.
+              <p style={{ margin: 0, fontSize: "9pt", fontWeight: 800, letterSpacing: "0.08em" }}>
+                VOLUNTEER MASTER SHEET — NOT FOR PARTICIPANTS
               </p>
+              <h1 style={{ margin: "2px 0 0 0", fontSize: "13pt", fontWeight: 700 }}>
+                Station 6 (Secret Finale) — Answer &amp; Task Sheet
+              </h1>
             </div>
-            <span className="text-xs font-bold uppercase px-2.5 py-1 rounded border border-border print:border-black">
-              {zoneFilter}
-            </span>
+            <span style={{ fontSize: "9pt", fontWeight: 700 }}>{zoneFilter}</span>
           </div>
 
-          <div className="space-y-2.5">
+          <p style={{ margin: "0 0 10px 0", fontSize: "8.5pt", color: "#222222" }}>
+            <strong>Shared Prop Kit:</strong> Paper cups (12), balloons (2), water bottle, index
+            cards &amp; markers, phone flashlight, ping-pong balls/pebbles (5), tape line, Bible.
+          </p>
+
+          <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
             {filteredMasterTracks.map((track) => (
               <div
                 key={track.id}
-                className="border border-border rounded-card p-3 bg-surface print:bg-white print:border-black break-inside-avoid space-y-1.5 text-xs"
+                style={{
+                  border: "1px solid #333333",
+                  padding: "6px 8px",
+                  breakInside: "avoid",
+                  pageBreakInside: "avoid",
+                  fontSize: "8.2pt"
+                }}
               >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-bold text-sm">
+                <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 700 }}>
+                  <span>
                     Track #{track.id} · {track.story} ({track.reference})
                   </span>
-                  <div className="flex items-center gap-2">
-                    <span className="px-2 py-0.5 rounded bg-bg border border-border font-semibold print:border-black">
-                      {track.zone}
-                    </span>
-                    <span className="px-2 py-0.5 rounded bg-accent/15 text-accent font-mono font-bold print:text-black print:bg-white print:border print:border-black">
-                      {track.unlock_code}
-                    </span>
-                  </div>
+                  <span style={{ fontFamily: "ui-monospace, monospace" }}>
+                    {track.zone} · {track.unlock_code}
+                  </span>
                 </div>
-                <p className="text-sm leading-snug">
-                  <strong>Finale Task:</strong> {track.finale_task}
+                <p style={{ margin: "3px 0" }}>
+                  <strong>Task:</strong> {track.finale_task}
                 </p>
-                <div className="flex flex-wrap gap-3 text-[11px] text-muted print:text-black pt-1">
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "10px", fontSize: "7.5pt", color: "#333" }}>
                   {track.finale_checklist.map((item) => (
                     <span key={item}>[ ] {item}</span>
                   ))}
@@ -229,7 +360,7 @@ export default function PrintCluesPage() {
               </div>
             ))}
           </div>
-        </div>
+        </section>
       )}
     </div>
   );

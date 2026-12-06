@@ -1,0 +1,125 @@
+/* =============================================================================
+ * Printables Redesign — Print & Screen Sheet Layout
+ * Suppresses browser header/footer clutter via @page margin: 0 while applying
+ * exact mm margins inside each .a4-sheet container.
+ * ============================================================================= */
+
+@page {
+  size: A4 portrait;
+  margin: 0;
+}
+
+.print-clues-root {
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+/* On-screen A4 paper preview */
+.a4-sheet {
+  width: 210mm;
+  min-height: 297mm;
+  box-sizing: border-box;
+  background: #ffffff;
+  color: #2b1d12;
+  margin: 0 auto 18px auto;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.14);
+  position: relative;
+  overflow: hidden;
+  page-break-after: always;
+  break-after: page;
+}
+
+.a4-sheet:last-child {
+  page-break-after: auto;
+  break-after: auto;
+}
+
+.clue-cut-cell {
+  position: relative;
+  box-sizing: border-box;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+/* Clean, high-legibility font stacks (no handwritten/script fonts) */
+.clue-font-en {
+  font-family: "Georgia", "Cambria", "Times New Roman", serif;
+}
+
+.clue-font-ta {
+  font-family: "Noto Sans Tamil", "Latha", "Vijaya", "Nirmala UI", system-ui, sans-serif;
+}
+
+/* Parchment card surface tones (lightweight CSS gradients, printer-friendly in colour or B&W) */
+.parchment-tone-0 {
+  background-color: #f7eed9;
+  background-image:
+    radial-gradient(ellipse at 14% 18%, rgba(168, 124, 68, 0.13) 0%, transparent 52%),
+    radial-gradient(ellipse at 86% 82%, rgba(139, 94, 48, 0.14) 0%, transparent 55%),
+    radial-gradient(ellipse at 50% 50%, rgba(255, 250, 240, 0.55) 35%, rgba(160, 118, 66, 0.14) 100%);
+}
+
+.parchment-tone-1 {
+  background-color: #f4e8ce;
+  background-image:
+    radial-gradient(ellipse at 82% 16%, rgba(154, 108, 56, 0.14) 0%, transparent 50%),
+    radial-gradient(ellipse at 18% 85%, rgba(145, 102, 54, 0.12) 0%, transparent 54%),
+    radial-gradient(ellipse at 50% 50%, rgba(255, 249, 236, 0.5) 35%, rgba(152, 110, 60, 0.15) 100%);
+}
+
+.parchment-tone-2 {
+  background-color: #f9f1df;
+  background-image:
+    radial-gradient(ellipse at 25% 78%, rgba(164, 118, 64, 0.12) 0%, transparent 48%),
+    radial-gradient(ellipse at 76% 24%, rgba(132, 88, 44, 0.11) 0%, transparent 52%),
+    radial-gradient(ellipse at 50% 50%, rgba(255, 252, 244, 0.58) 38%, rgba(158, 116, 66, 0.13) 100%);
+}
+
+/* Plain Volunteer Key sheet */
+.volunteer-key-sheet {
+  width: 210mm;
+  min-height: 297mm;
+  box-sizing: border-box;
+  padding: 12mm;
+  background: #ffffff;
+  color: #111111;
+  margin: 0 auto 18px auto;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.14);
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  page-break-after: always;
+  break-after: page;
+}
+
+.volunteer-key-sheet:last-child {
+  page-break-after: auto;
+  break-after: auto;
+}
+
+@media print {
+  html,
+  body {
+    background: #ffffff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-clues-root {
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+  }
+
+  .a4-sheet,
+  .volunteer-key-sheet {
+    margin: 0 !important;
+    box-shadow: none !important;
+    width: 210mm !important;
+    height: 297mm !important;
+    min-height: 297mm !important;
+    overflow: hidden !important;
+  }
+}
