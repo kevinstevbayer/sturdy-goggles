@@ -1,26 +1,76 @@
 import type { ScoringResult } from "@/lib/scoring";
-import type { DeviceHeartbeatRow, TeamRow } from "@/lib/types/domain";
+import type { AttemptRow, DeviceHeartbeatRow, TeamRow } from "@/lib/types/domain";
+
+export const OUTBOX_HARD_BLOCK_WINDOW_MS = 10 * 60_000;
 
 export interface FinalizeBlocker {
   code: "incomplete_teams" | "podium_tie" | "queued_devices";
   label: string;
   detail: string;
+  /** True when the blocker cannot be bypassed via override (1.4). */
+  hardBlock?: boolean;
 }
 
 export interface FinalizeChecklistResult {
   canFinalize: boolean;
+  hasHardBlock: boolean;
   blockers: FinalizeBlocker[];
+  expectedStationCounts: Record<string, number>;
+}
+
+/**
+ * Computes expected per-station counted attempt counts (scored, non-practice, non-voided)
+ * sent to the finalize Edge Function for server-side consistency verification.
+ */
+export function computeExpectedStationCounts(
+  attempts: AttemptRow[],
+  stationIds: number[] = [1, 2, 3, 4, 5, 6]
+): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const id of stationIds) {
+    counts[String(id)] = 0;
+  }
+  for (const a of attempts) {
+    if (a.state === "scored" && !a.practice && !a.voided) {
+      const k = String(a.station_id);
+      counts[k] = (counts[k] ?? 0) + 1;
+    }
+  }
+  return counts;
 }
 
 export function evaluateFinalizeChecklist(params: {
   teams: TeamRow[];
   scoring: ScoringResult;
   heartbeats: DeviceHeartbeatRow[];
+  attempts?: AttemptRow[];
   stationCount: number;
   nowMs: number;
 }): FinalizeChecklistResult {
-  const { teams, scoring, heartbeats, stationCount, nowMs } = params;
+  const { teams, scoring, heartbeats, attempts = [], stationCount, nowMs } = params;
   const blockers: FinalizeBlocker[] = [];
+
+  // 1.4 HARD BLOCK: Any device seen in the last 10 minutes with outbox_depth > 0
+  const queuedDevices = heartbeats.filter((hb) => {
+    const seenMs = Date.parse(hb.last_seen);
+    return (
+      hb.outbox_depth > 0 &&
+      !Number.isNaN(seenMs) &&
+      nowMs - seenMs <= OUTBOX_HARD_BLOCK_WINDOW_MS
+    );
+  });
+  if (queuedDevices.length > 0) {
+    blockers.push({
+      code: "queued_devices",
+      label: "Unsynced device outboxes (Hard Block)",
+      detail:
+        "Sync or Panic-Import before finalizing: " +
+        queuedDevices
+          .map((d) => d.role.replace("_", " ") + " (" + d.outbox_depth + " pending)")
+          .join(", "),
+      hardBlock: true
+    });
+  }
 
   const activeTeams = teams.filter((t) => !t.withdrawn);
   const incomplete = scoring.leaderboard.filter((row) => row.stations_played < stationCount);
@@ -62,20 +112,13 @@ export function evaluateFinalizeChecklist(params: {
     });
   }
 
-  const queuedDevices = heartbeats.filter((hb) => {
-    const seenMs = Date.parse(hb.last_seen);
-    return hb.outbox_depth > 0 && !Number.isNaN(seenMs) && nowMs - seenMs <= 120_000;
-  });
-  if (queuedDevices.length > 0) {
-    blockers.push({
-      code: "queued_devices",
-      label: "Devices with queued results",
-      detail: queuedDevices.map((d) => d.role + " (" + d.outbox_depth + ")").join(", ")
-    });
-  }
+  const hasHardBlock = blockers.some((b) => b.hardBlock === true);
+  const stationIds = Array.from({ length: stationCount }, (_, i) => i + 1);
 
   return {
     canFinalize: blockers.length === 0,
-    blockers
+    hasHardBlock,
+    blockers,
+    expectedStationCounts: computeExpectedStationCounts(attempts, stationIds)
   };
 }

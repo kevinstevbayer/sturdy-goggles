@@ -10,7 +10,7 @@ describe("evaluateFinalizeChecklist", () => {
     has_bonus: false
   }));
 
-  it("blocks on incomplete teams, podium ties, and queued devices within 2 min", () => {
+  it("hard-blocks on queued devices within 10 min and flags incomplete teams & podium ties", () => {
     const nowMs = Date.parse("2027-01-10T11:00:00Z");
     const teams = [
       {
@@ -99,10 +99,11 @@ describe("evaluateFinalizeChecklist", () => {
     });
 
     expect(res.canFinalize).toBe(false);
+    expect(res.hasHardBlock).toBe(true);
     expect(res.blockers.map((b) => b.code)).toEqual([
+      "queued_devices",
       "incomplete_teams",
-      "podium_tie",
-      "queued_devices"
+      "podium_tie"
     ]);
   });
 });

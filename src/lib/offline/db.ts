@@ -5,7 +5,8 @@ export interface OutboxItem {
   id: string;
   table: "attempts" | "station_resets";
   payload: Record<string, unknown>;
-  status: "queued" | "syncing" | "synced" | "failed" | "conflict";
+  status: "queued" | "syncing" | "synced" | "failed" | "conflict" | "dead_letter";
+  dead_letter_reason?: string | null;
   attempts: number;
   next_retry_at: number;
   last_error: string | null;

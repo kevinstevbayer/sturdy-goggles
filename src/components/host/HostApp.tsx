@@ -61,6 +61,7 @@ import { QrScanner } from "@/components/qr/QrScanner";
 import { ResetPanel, type InboundTeamInfo } from "@/components/host/ResetPanel";
 import { BrandMark } from "@/components/ui/BrandMark";
 import { TimerRing } from "@/components/host/TimerRing";
+import { buildPanicOutboxBundle } from "@/lib/offline/deadLetter";
 import { useThemeAndContrast } from "@/lib/motion";
 import { ExperienceToggle } from "@/components/ui/ExperienceToggle";
 import { SessionBanners } from "@/components/ui/SessionBanners";
@@ -211,6 +212,8 @@ export function HostApp() {
   const [largeText, setLargeText] = useState(false);
   const [prefsOpen, setPrefsOpen] = useState(false);
   const [outboxItems, setOutboxItems] = useState<OutboxItem[]>([]);
+  const [confirmDiscardId, setConfirmDiscardId] = useState<string | null>(null);
+  const [panicExportMsg, setPanicExportMsg] = useState<string | null>(null);
   const [handoffClue, setHandoffClue] = useState<{
     teamNumber: number;
     trackId: number;
@@ -2031,37 +2034,125 @@ export function HostApp() {
             </div>
 
             <div className="pt-3 border-t border-border space-y-2">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
                 <span className="text-xs font-semibold inline-flex items-center gap-1">
                   <Database className="w-3.5 h-3.5 text-accent" /> Local Outbox ({outboxItems.length})
                 </span>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    if (!session) return;
-                    await refreshSyncCounters(session);
-                    setOutboxItems(await offlineDb.outbox.orderBy("created_at").reverse().limit(15).toArray());
-                  }}
-                  className="h-7 px-2.5 rounded-card border border-border text-[11px] font-semibold"
-                >
-                  Retry sync
-                </button>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (!session) return;
+                      const unsynced = await offlineDb.outbox
+                        .where("status")
+                        .anyOf("queued", "failed", "syncing", "conflict", "dead_letter")
+                        .toArray();
+                      const bundle = buildPanicOutboxBundle({
+                        sourceRole: session.role,
+                        stationId: session.station_id,
+                        attempts: unsynced.map((u) => u.payload as unknown as AttemptRow)
+                      });
+                      const jsonStr = JSON.stringify(bundle, null, 2);
+                      try {
+                        if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+                          await navigator.share({
+                            title: "Outbox Export (" + session.role + ")",
+                            text: jsonStr
+                          });
+                          setPanicExportMsg("Shared " + bundle.attempts.length + " attempt(s)");
+                          return;
+                        }
+                      } catch {
+                        // Fall back to clipboard
+                      }
+                      if (typeof navigator !== "undefined" && navigator.clipboard) {
+                        await navigator.clipboard.writeText(jsonStr);
+                        setPanicExportMsg("Copied " + bundle.attempts.length + " attempt(s) JSON");
+                      }
+                    }}
+                    className="h-7 px-2.5 rounded-card border border-accent/50 bg-accent/10 text-accent text-[11px] font-semibold"
+                  >
+                    Export outbox
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (!session) return;
+                      await refreshSyncCounters(session);
+                      setOutboxItems(await offlineDb.outbox.orderBy("created_at").reverse().limit(20).toArray());
+                    }}
+                    className="h-7 px-2.5 rounded-card border border-border text-[11px] font-semibold"
+                  >
+                    Retry sync
+                  </button>
+                </div>
               </div>
+              {panicExportMsg && <p className="text-[11px] font-semibold text-success">{panicExportMsg}</p>}
               {outboxItems.length === 0 ? (
                 <p className="text-xs text-muted">Outbox is empty.</p>
               ) : (
-                <div className="divide-y divide-border bg-bg rounded-card border border-border text-[11px] max-h-40 overflow-y-auto">
-                  {outboxItems.map((it) => (
-                    <div key={it.id} className="px-2.5 py-1.5 flex items-center justify-between gap-2">
-                      <span className="truncate">{it.table} · {it.id.slice(0, 8)}</span>
-                      <span className={
-                        "font-semibold uppercase " +
-                        (it.status === "synced" ? "text-success" : it.status === "conflict" ? "text-danger" : "text-warning")
-                      }>
-                        {it.status}
-                      </span>
-                    </div>
-                  ))}
+                <div className="divide-y divide-border bg-bg rounded-card border border-border text-[11px] max-h-48 overflow-y-auto">
+                  {outboxItems.map((it) => {
+                    const isDead = it.status === "dead_letter" || it.status === "conflict";
+                    return (
+                      <div key={it.id} className="px-2.5 py-2 space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate font-mono">{it.table} · {it.id.slice(0, 8)}</span>
+                          <span
+                            className={
+                              "font-semibold uppercase " +
+                              (it.status === "synced"
+                                ? "text-success"
+                                : isDead
+                                  ? "text-danger"
+                                  : "text-warning")
+                            }
+                          >
+                            {it.status}
+                          </span>
+                        </div>
+                        {it.dead_letter_reason && (
+                          <p className="text-[10px] text-danger">{it.dead_letter_reason}</p>
+                        )}
+                        {isDead && (
+                          <div className="flex items-center gap-1.5 pt-0.5">
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await offlineDb.outbox.update(it.id, { status: "queued" });
+                                if (session) await refreshSyncCounters(session);
+                                setOutboxItems(await offlineDb.outbox.orderBy("created_at").reverse().limit(20).toArray());
+                              }}
+                              className="h-6 px-2 rounded border border-border bg-surface text-[10px] font-semibold"
+                            >
+                              Retry
+                            </button>
+                            {confirmDiscardId === it.id ? (
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  await offlineDb.outbox.delete(it.id);
+                                  setConfirmDiscardId(null);
+                                  setOutboxItems(await offlineDb.outbox.orderBy("created_at").reverse().limit(20).toArray());
+                                }}
+                                className="h-6 px-2 rounded bg-danger text-white text-[10px] font-bold"
+                              >
+                                Confirm discard
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDiscardId(it.id)}
+                                className="h-6 px-2 rounded border border-danger/50 text-danger text-[10px] font-semibold"
+                              >
+                                Discard
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>

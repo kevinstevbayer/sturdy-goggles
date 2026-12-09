@@ -63,6 +63,7 @@ import { HubStationsTab } from "@/components/hub/HubStationsTab";
 import { HubDevicesTab } from "@/components/hub/HubDevicesTab";
 import { HubCommandPalette } from "@/components/hub/HubCommandPalette";
 import { HubPreflightModal } from "@/components/hub/HubPreflightModal";
+import { subscribeResilientTables } from "@/lib/supabase/realtimeResilience";
 import { evaluateGoLivePreflight } from "@/lib/ops/preflight";
 import { computeRankDelta, useLowEnd } from "@/lib/motion";
 import { getQuestTrack } from "@/lib/quests/catalog";
@@ -120,6 +121,9 @@ export function HubApp() {
   const [bulkCsvText, setBulkCsvText] = useState("");
   const [bulkMsg, setBulkMsg] = useState<string | null>(null);
   const [attemptFilter, setAttemptFilter] = useState<"all" | "active" | "voided" | "skew" | "practice">("all");
+  const [reassignAttempt, setReassignAttempt] = useState<AttemptRow | null>(null);
+  const [reassignTargetTeamId, setReassignTargetTeamId] = useState("");
+  const [reassignReason, setReassignReason] = useState("");
   const [attemptStationFilter, setAttemptStationFilter] = useState("ALL");
   const [hubNotes, setHubNotes] = useState<{ id: string; team_id: string | null; text: string; created_at: string }[]>([]);
   const [newNoteText, setNewNoteText] = useState("");
@@ -2142,6 +2146,88 @@ export function HubApp() {
               <span>{t("common.sign_out")}</span>
             </button>
           </div>
+        </div>
+      )}
+
+      {/* 1.6 Reassign Attempt to Another Team Modal (wrong-team-scanned fix) */}
+      {reassignAttempt && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50"
+          onClick={() => setReassignAttempt(null)}
+        >
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!reassignTargetTeamId || !reassignReason.trim()) return;
+              const supabase = getSupabaseClient(session);
+              await supabase.rpc("hub_reassign_attempt_team", {
+                p_attempt_id: reassignAttempt.id,
+                p_new_team_id: reassignTargetTeamId,
+                p_reason: reassignReason.trim()
+              });
+              setReassignAttempt(null);
+              setReassignTargetTeamId("");
+              setReassignReason("");
+              await loadAll(session);
+            }}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-surface border border-border rounded-card p-5 shadow-soft space-y-4"
+          >
+            <h2 className="text-base font-bold">
+              Reassign Attempt · Station {reassignAttempt.station_id}
+            </h2>
+            <p className="text-xs text-muted">
+              Moves this scored attempt to the correct team and logs the old → new JSON in{" "}
+              <code>attempt_edits</code>.
+            </p>
+            <label className="block text-xs">
+              <span className="font-semibold text-muted">Target Team</span>
+              <select
+                required
+                value={reassignTargetTeamId}
+                onChange={(e) => setReassignTargetTeamId(e.target.value)}
+                className="mt-1 w-full h-10 px-3 rounded-card border border-border bg-bg text-sm"
+              >
+                <option value="">Select team...</option>
+                {teams
+                  .filter((tm) => !tm.withdrawn && tm.id !== reassignAttempt.team_id)
+                  .map((tm) => (
+                    <option key={tm.id} value={tm.id}>
+                      Team #{tm.number} · {tm.church}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <label className="block text-xs">
+              <span className="font-semibold text-muted">Reason (required)</span>
+              <input
+                type="text"
+                required
+                value={reassignReason}
+                onChange={(e) => setReassignReason(e.target.value)}
+                placeholder="e.g. Scanned Team #4 badge instead of Team #5"
+                className="mt-1 w-full h-10 px-3 rounded-card border border-border bg-bg text-sm"
+              />
+            </label>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setReassignAttempt(null)}
+                className="h-10 px-4 rounded-card border border-border text-xs"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={!reassignTargetTeamId || !reassignReason.trim()}
+                className="h-10 px-4 rounded-card bg-accent text-white text-xs font-semibold disabled:opacity-40"
+              >
+                Reassign &amp; Log
+              </button>
+            </div>
+          </form>
         </div>
       )}
 

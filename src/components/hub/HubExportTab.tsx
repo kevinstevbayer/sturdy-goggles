@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, CheckCircle2, Download, FileJson, Lock, Trash2, Unlock } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Download, FileJson, Lock, ShieldAlert, Trash2, Unlock, Upload } from "lucide-react";
 import { buildLeaderboardCsv } from "@/lib/export/csv";
 import { evaluateFinalizeChecklist } from "@/lib/finalize/checklist";
 import { t } from "@/lib/i18n";
+import { parseAndDedupePanicImport } from "@/lib/offline/deadLetter";
 import type { ScoringResult } from "@/lib/scoring";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import type {
@@ -23,6 +24,16 @@ interface SnapshotRow {
   variant_ranking_mode: string;
   version?: number;
   locked?: boolean;
+}
+
+interface QuarantineRow {
+  id: string;
+  received_at: string;
+  source_role: string;
+  station_id: number | null;
+  attempt_id: string | null;
+  team_id: string | null;
+  reason: string;
 }
 
 interface HubExportTabProps {
@@ -49,23 +60,35 @@ export function HubExportTab({
   onRefresh
 }: HubExportTabProps) {
   const [snapshots, setSnapshots] = useState<SnapshotRow[]>([]);
+  const [quarantined, setQuarantined] = useState<QuarantineRow[]>([]);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [purgeReason, setPurgeReason] = useState("");
   const [overrideReason, setOverrideReason] = useState("");
   const [reopenReason, setReopenReason] = useState("");
+  const [panicJsonInput, setPanicJsonInput] = useState("");
+  const [panicImportStatus, setPanicImportStatus] = useState<string | null>(null);
 
-  async function loadSnapshots() {
+  async function loadSnapshotsAndQuarantine() {
     const supabase = getSupabaseClient(session);
-    const { data } = await supabase
-      .from("final_snapshots")
-      .select("id,created_at,n_final,variant_ranking_mode,version,locked")
-      .order("created_at", { ascending: false })
-      .limit(10);
-    if (data) setSnapshots(data as SnapshotRow[]);
+    const [snRes, qRes] = await Promise.all([
+      supabase
+        .from("final_snapshots")
+        .select("id,created_at,n_final,variant_ranking_mode,version,locked")
+        .order("created_at", { ascending: false })
+        .limit(10),
+      supabase
+        .from("quarantine")
+        .select("id,received_at,source_role,station_id,attempt_id,team_id,reason")
+        .order("received_at", { ascending: false })
+        .limit(50)
+    ]);
+    if (snRes.data) setSnapshots(snRes.data as SnapshotRow[]);
+    if (qRes.data) setQuarantined(qRes.data as QuarantineRow[]);
   }
 
   useEffect(() => {
-    void loadSnapshots();
+    void loadSnapshotsAndQuarantine();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -75,16 +98,29 @@ export function HubExportTab({
         teams,
         scoring,
         heartbeats,
+        attempts,
         stationCount: stations.length || 6,
         nowMs: Date.now()
       }),
-    [teams, scoring, heartbeats, stations.length]
+    [teams, scoring, heartbeats, attempts, stations.length]
   );
+
+  const panicPreview = useMemo(() => {
+    if (!panicJsonInput.trim()) return null;
+    const existingIds = new Set(attempts.map((a) => a.id));
+    return parseAndDedupePanicImport(panicJsonInput, existingIds);
+  }, [panicJsonInput, attempts]);
 
   const isLocked = snapshots[0]?.locked === true;
 
   async function handleFinalize(withOverride: boolean) {
     setStatusMsg(null);
+    setErrorMsg(null);
+    if (checklist.hasHardBlock) {
+      setErrorMsg("Cannot finalize while devices report pending outboxes in the last 10 minutes.");
+      return;
+    }
+
     const supabase = getSupabaseClient(session);
     if (withOverride) {
       if (!overrideReason.trim()) return;
@@ -102,16 +138,38 @@ export function HubExportTab({
         "Content-Type": "application/json",
         apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "",
         Authorization: "Bearer " + session.access_token
-      }
+      },
+      body: JSON.stringify({
+        expected_station_counts: checklist.expectedStationCounts
+      })
     });
     if (res.ok) {
       setStatusMsg("Snapshot finalized and results locked");
       setOverrideReason("");
-      await loadSnapshots();
+      await loadSnapshotsAndQuarantine();
       await onRefresh();
     } else {
-      setStatusMsg("Finalize failed");
+      const body = (await res.json().catch(() => ({}))) as { error?: string; detail?: string };
+      setErrorMsg("Finalize rejected: " + (body.detail ?? body.error ?? res.status));
     }
+  }
+
+  async function handleCommitPanicImport() {
+    if (!panicPreview || !panicPreview.valid || panicPreview.newAttempts.length === 0) return;
+    setPanicImportStatus(null);
+    const supabase = getSupabaseClient(session);
+    const { error } = await supabase
+      .from("attempts")
+      .upsert(panicPreview.newAttempts, { onConflict: "id", ignoreDuplicates: true });
+    if (error) {
+      setPanicImportStatus("Import failed: " + error.message);
+      return;
+    }
+    setPanicImportStatus(
+      "Imported " + panicPreview.newAttempts.length + " attempt(s) from " + panicPreview.sourceRole
+    );
+    setPanicJsonInput("");
+    await onRefresh();
   }
 
   async function handleReopenResults() {
@@ -121,7 +179,7 @@ export function HubExportTab({
     if (!error) {
       setStatusMsg("Results reopened for edits");
       setReopenReason("");
-      await loadSnapshots();
+      await loadSnapshotsAndQuarantine();
       await onRefresh();
     }
   }
@@ -156,7 +214,8 @@ export function HubExportTab({
       teams,
       attempts,
       scoring,
-      snapshots
+      snapshots,
+      quarantined
     };
     downloadBlob(
       JSON.stringify(bundle, null, 2),
@@ -209,7 +268,12 @@ export function HubExportTab({
             {checklist.blockers.map((b) => (
               <div
                 key={b.code}
-                className="p-3 rounded-card border border-warning/40 bg-warning/10 text-warning text-xs flex items-start gap-2"
+                className={
+                  "p-3 rounded-card border text-xs flex items-start gap-2 " +
+                  (b.hardBlock
+                    ? "border-danger/50 bg-danger/10 text-danger"
+                    : "border-warning/40 bg-warning/10 text-warning")
+                }
               >
                 <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
                 <div>
@@ -218,23 +282,25 @@ export function HubExportTab({
                 </div>
               </div>
             ))}
-            <div className="flex gap-2 pt-1">
-              <input
-                type="text"
-                value={overrideReason}
-                onChange={(e) => setOverrideReason(e.target.value)}
-                placeholder="Override reason to finalize anyway"
-                className="flex-1 h-10 px-3 rounded-card border border-border bg-bg text-xs"
-              />
-              <button
-                type="button"
-                disabled={!overrideReason.trim()}
-                onClick={() => void handleFinalize(true)}
-                className="h-10 px-3.5 rounded-card bg-warning text-white text-xs font-semibold disabled:opacity-40"
-              >
-                Override &amp; Finalize
-              </button>
-            </div>
+            {!checklist.hasHardBlock && (
+              <div className="flex gap-2 pt-1">
+                <input
+                  type="text"
+                  value={overrideReason}
+                  onChange={(e) => setOverrideReason(e.target.value)}
+                  placeholder="Override reason to finalize anyway"
+                  className="flex-1 h-10 px-3 rounded-card border border-border bg-bg text-xs"
+                />
+                <button
+                  type="button"
+                  disabled={!overrideReason.trim()}
+                  onClick={() => void handleFinalize(true)}
+                  className="h-10 px-3.5 rounded-card bg-warning text-white text-xs font-semibold disabled:opacity-40"
+                >
+                  Override &amp; Finalize
+                </button>
+              </div>
+            )}
           </div>
         )}
 
@@ -289,7 +355,71 @@ export function HubExportTab({
         )}
 
         {statusMsg && <p className="text-sm font-medium text-success">{statusMsg}</p>}
+        {errorMsg && <p className="text-sm font-medium text-danger">{errorMsg}</p>}
       </div>
+
+      {/* 1.3 Panic Import Attempts JSON (from offline Host device) */}
+      <div className="bg-surface border border-border rounded-card p-5 shadow-soft space-y-3">
+        <div className="flex items-center gap-2">
+          <Upload className="w-4 h-4 text-accent" />
+          <h2 className="text-sm font-semibold">Import Attempts JSON (Panic Rescue)</h2>
+        </div>
+        <textarea
+          rows={3}
+          value={panicJsonInput}
+          onChange={(e) => setPanicJsonInput(e.target.value)}
+          placeholder="Paste JSON exported from a Host device's Outbox..."
+          className="w-full p-2.5 rounded-card border border-border bg-bg text-xs font-mono"
+        />
+        {panicPreview && (
+          <div className="p-3 rounded-card border border-border bg-bg text-xs space-y-1.5">
+            {!panicPreview.valid ? (
+              <p className="text-danger font-semibold">{panicPreview.error}</p>
+            ) : (
+              <>
+                <p className="font-semibold">
+                  Preview ({panicPreview.sourceRole}):{" "}
+                  <span className="text-success">{panicPreview.newAttempts.length} new</span> ·{" "}
+                  <span className="text-muted">{panicPreview.duplicateAttemptIds.length} already in DB</span>
+                  {panicPreview.invalidRowCount > 0 && (
+                    <span className="text-danger"> · {panicPreview.invalidRowCount} invalid</span>
+                  )}
+                </p>
+                {panicPreview.newAttempts.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => void handleCommitPanicImport()}
+                    className="h-9 px-3.5 rounded-card bg-accent text-white font-semibold"
+                  >
+                    Commit {panicPreview.newAttempts.length} Attempt(s)
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        )}
+        {panicImportStatus && <p className="text-xs font-semibold text-success">{panicImportStatus}</p>}
+      </div>
+
+      {/* 1.4 Quarantined Post-Lock Writes */}
+      {quarantined.length > 0 && (
+        <div className="bg-surface border border-danger/50 rounded-card p-5 shadow-soft space-y-2">
+          <div className="flex items-center gap-2 text-danger">
+            <ShieldAlert className="w-4 h-4" />
+            <h2 className="text-sm font-semibold">Quarantined Late Writes ({quarantined.length})</h2>
+          </div>
+          <div className="divide-y divide-border text-xs">
+            {quarantined.map((q) => (
+              <div key={q.id} className="py-2 flex items-center justify-between gap-2">
+                <span>
+                  <strong>{q.source_role}</strong> · S{q.station_id ?? "?"} · {q.reason}
+                </span>
+                <span className="text-muted tabular-nums">{new Date(q.received_at).toLocaleTimeString()}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Practice bulk delete */}
       <div className="bg-surface border border-border rounded-card p-5 shadow-soft space-y-3">
