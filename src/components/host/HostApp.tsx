@@ -65,6 +65,15 @@ import { useThemeAndContrast } from "@/lib/motion";
 import { ExperienceToggle } from "@/components/ui/ExperienceToggle";
 import { SessionBanners } from "@/components/ui/SessionBanners";
 import { useDeviceHealth } from "@/lib/ops/useDeviceHealth";
+import { useSwUpdate } from "@/lib/ops/useSwUpdate";
+import {
+  evaluateBackPress,
+  isActiveAttemptPhase,
+  isEdgeSwipeTouch,
+  requiresDoubleBackGuard
+} from "@/lib/ops/navigationGuard";
+import { shouldShowWakeLockBanner, useWakeLockGuard } from "@/lib/timer/wakeLockGuard";
+import { evaluateTimerDrift } from "@/lib/timer/drift";
 
 type HostPhase = "scan" | "ready" | "running" | "result" | "bonus" | "review" | "reset";
 
@@ -215,11 +224,62 @@ export function HostApp() {
   const capFiredRef = useRef(false);
   const wakeLockRef = useRef<WakeLockController | null>(null);
 
+  const [backGuardToast, setBackGuardToast] = useState(false);
+  const lastBackPressRef = useRef<number | null>(null);
+  const startedMonoRef = useRef<number | null>(null);
+  const [timeSuspect, setTimeSuspect] = useState(false);
+
+  const activeAttemptPhase = isActiveAttemptPhase(phase);
+  const shouldHoldWakeLock = phase !== "scan" && phase !== "reset";
+  const { wakeLockActive, reacquireWakeLock } = useWakeLockGuard(shouldHoldWakeLock, phase);
+  const { swUpdateWaiting, applySwUpdate } = useSwUpdate();
+
   const { staleVersion, sessionExpiring, clearSessionExpiring } = useDeviceHealth({
     session,
     clockOffsetMs,
+    wakeLockActive,
     onSessionRenewed: (next) => setSession(next)
   });
+
+  // 0.2 Back/swipe & beforeunload guards during active host attempt phases
+  useEffect(() => {
+    if (!activeAttemptPhase || typeof window === "undefined") return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [activeAttemptPhase]);
+
+  useEffect(() => {
+    if (!requiresDoubleBackGuard(phase) || typeof window === "undefined") return;
+    window.history.pushState({ hostGuard: true }, "", window.location.href);
+
+    const onPopState = () => {
+      const check = evaluateBackPress(lastBackPressRef.current, Date.now());
+      lastBackPressRef.current = check.nextLastPressMs;
+      if (!check.allowLeave) {
+        setBackGuardToast(true);
+        window.history.pushState({ hostGuard: true }, "", window.location.href);
+        window.setTimeout(() => setBackGuardToast(false), 3000);
+      }
+    };
+
+    const onTouchStart = (e: TouchEvent) => {
+      const touch = e.touches[0];
+      if (touch && isEdgeSwipeTouch(touch.pageX, window.innerWidth)) {
+        e.preventDefault();
+      }
+    };
+
+    window.addEventListener("popstate", onPopState);
+    window.addEventListener("touchstart", onTouchStart, { passive: false });
+    return () => {
+      window.removeEventListener("popstate", onPopState);
+      window.removeEventListener("touchstart", onTouchStart);
+    };
+  }, [phase]);
 
   useEffect(() => {
     lastSubmittedIdRef.current = lastSubmittedId;
@@ -466,6 +526,17 @@ export function HostApp() {
 
   const finishRun = useCallback(
     (didComplete: boolean, finalTimeMs: number, countOverride?: number) => {
+    if (startedAtMs !== null) {
+      const nowAdjEnd = serverAdjustedNow(clockOffsetMs);
+      const monoEnd = typeof performance !== "undefined" ? performance.now() : null;
+      const drift = evaluateTimerDrift({
+        wallStartMs: startedAtMs,
+        wallEndMs: nowAdjEnd,
+        monoStartMs: startedMonoRef.current,
+        monoEndMs: monoEnd
+      });
+      setTimeSuspect(drift.timeSuspect);
+    }
       const nowAdj = serverAdjustedNow(clockOffsetMs);
       setEndedAtMs(nowAdj);
       setElapsedMs(finalTimeMs);
@@ -760,6 +831,8 @@ export function HostApp() {
     capFiredRef.current = false;
     const nowAdj = serverAdjustedNow(clockOffsetMs);
     const startedIso = new Date(nowAdj).toISOString();
+    startedMonoRef.current = typeof performance !== "undefined" ? performance.now() : null;
+    setTimeSuspect(false);
     setStartedAtMs(nowAdj);
     setElapsedMs(0);
     setHoverStartedAtMs(null);
@@ -852,6 +925,7 @@ export function HostApp() {
       counters: finalCounters,
       bonus_correct: getStationBonusPool(station).length > 0 ? bonusCorrect : null,
       bonus_question_id: activeBonusQ?.id ?? null,
+      time_suspect: timeSuspect,
       variant: stampedVariant,
       practice: settings?.event_state === "live" ? false : practiceMode,
       voided: false,
@@ -1023,6 +1097,48 @@ export function HostApp() {
       )}
 
       {/* Top bar */}
+      <SessionBanners
+        staleVersion={staleVersion || swUpdateWaiting}
+        sessionExpiring={sessionExpiring}
+        canReloadNow={!activeAttemptPhase}
+        onApplyUpdate={applySwUpdate}
+        currentRole={session.role}
+        onReauthed={(next) => {
+          clearSessionExpiring();
+          setSession(next);
+        }}
+      />
+
+      {/* 0.5 Wake Lock Warning Banner (icon + bilingual text, never color alone) */}
+      {shouldShowWakeLockBanner({ shouldHold: shouldHoldWakeLock, wakeLockActive }) && (
+        <div
+          role="status"
+          className="bg-warning/15 border-b border-warning/40 px-4 py-2 text-xs text-warning flex flex-wrap items-center justify-between gap-2"
+        >
+          <span className="font-semibold inline-flex items-center gap-1.5">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span>Screen may lock — keep awake · திரை அணையலாம்</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => void reacquireWakeLock()}
+            className="h-8 px-3 rounded-card bg-warning text-white font-semibold"
+          >
+            Keep Awake · விழித்திரு
+          </button>
+        </div>
+      )}
+
+      {/* 0.2 Double-Back Leave Guard Chip */}
+      {backGuardToast && (
+        <div
+          role="status"
+          className="bg-danger text-white px-4 py-2 text-xs font-semibold text-center"
+        >
+          Press back again to leave · வெளியேற மீண்டும் பின் செல்லவும்
+        </div>
+      )}
+
       <header className="safe-pt px-4 pb-3 border-b border-border bg-surface flex items-center justify-between gap-2">
         <div className="min-w-0">
           <p className="text-xs text-muted font-medium">Station {session.station_id}</p>
@@ -1741,6 +1857,12 @@ export function HostApp() {
                         {(counters.overtime_penalty_s ?? 0) > 0 && (
                           <span className="px-2 py-0.5 rounded bg-danger/15 text-danger text-xs font-bold">
                             +{counters.overtime_penalty_s}s cap
+                          </span>
+                        )}
+                        {timeSuspect && (
+                          <span className="px-2 py-0.5 rounded bg-warning/15 text-warning text-xs font-bold inline-flex items-center gap-1">
+                            <AlertTriangle className="w-3 h-3" />
+                            <span>Drift &gt;2s · நேர வேறுபாடு</span>
                           </span>
                         )}
                       </span>

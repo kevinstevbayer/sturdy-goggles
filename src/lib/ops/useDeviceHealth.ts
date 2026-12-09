@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { renewSessionToken, shouldRenewSession } from "@/lib/auth/renewal";
+import { renewSessionToken, shouldRenewSession, subscribeSessionSync } from "@/lib/auth/renewal";
 import { offlineDb } from "@/lib/offline/db";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import type { RoleSession } from "@/lib/types/domain";
@@ -29,17 +29,29 @@ async function readBatterySafe(): Promise<{ pct: number | null; charging: boolea
 }
 
 /**
- * Runs 15s device heartbeat RPC, monitors Hub app_version mismatch for stale-version
- * banner, and triggers automatic session renewal at 80% of JWT lifetime.
+ * Runs 15s device heartbeat RPC (with wake_lock_active), monitors Hub app_version mismatch
+ * for stale-version banner, and triggers mutex-guarded session renewal at 80% JWT TTL.
  */
 export function useDeviceHealth(params: {
   session: RoleSession | null;
   clockOffsetMs: number;
+  wakeLockActive?: boolean | null;
   onSessionRenewed: (next: RoleSession) => void;
 }) {
-  const { session, clockOffsetMs, onSessionRenewed } = params;
+  const { session, clockOffsetMs, wakeLockActive = null, onSessionRenewed } = params;
   const [staleVersion, setStaleVersion] = useState(false);
   const [sessionExpiring, setSessionExpiring] = useState(false);
+
+  // Adopt rotated tokens broadcast by sibling tabs/PWA windows (0.3)
+  useEffect(() => {
+    if (!session) return;
+    return subscribeSessionSync((next) => {
+      if (next.session_id === session.session_id && next.access_token !== session.access_token) {
+        setSessionExpiring(false);
+        onSessionRenewed(next);
+      }
+    });
+  }, [session, onSessionRenewed]);
 
   useEffect(() => {
     if (!session) return;
@@ -48,7 +60,7 @@ export function useDeviceHealth(params: {
     async function beat() {
       if (!session || !active) return;
 
-      // 1. Check 80% access JWT lifetime renewal
+      // 1. Check 80% access JWT lifetime renewal (guarded by navigator.locks / BroadcastChannel)
       if (shouldRenewSession(session.issued_at_ms, session.expires_at_ms)) {
         const res = await renewSessionToken(session);
         if (!active) return;
@@ -77,7 +89,8 @@ export function useDeviceHealth(params: {
           p_app_version: APP_VERSION,
           p_clock_offset_ms: Math.round(clockOffsetMs),
           p_battery_pct: battery.pct,
-          p_charging: battery.charging
+          p_charging: battery.charging,
+          p_wake_lock_active: wakeLockActive
         });
 
         if (session.role !== "hub") {
@@ -97,7 +110,7 @@ export function useDeviceHealth(params: {
       active = false;
       window.clearInterval(id);
     };
-  }, [session, clockOffsetMs, onSessionRenewed]);
+  }, [session, clockOffsetMs, wakeLockActive, onSessionRenewed]);
 
   return {
     staleVersion,

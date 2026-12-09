@@ -181,8 +181,18 @@ export function HubDevicesTab({
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between text-muted">
+                  <div className="flex flex-wrap items-center justify-between gap-1 text-muted">
                     <span>v{hb.app_version}</span>
+                    {hb.station_id !== null && hb.wake_lock_active !== undefined && hb.wake_lock_active !== null && (
+                      <span
+                        className={
+                          "font-semibold " +
+                          (hb.wake_lock_active ? "text-success" : "text-warning")
+                        }
+                      >
+                        {hb.wake_lock_active ? "Awake ✓" : "Screen may sleep ⚠"}
+                      </span>
+                    )}
                     {versionMismatch && (
                       <span className="text-warning font-semibold">Version differs from Hub</span>
                     )}

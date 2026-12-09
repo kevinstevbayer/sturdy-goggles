@@ -1,7 +1,7 @@
-// Supabase Edge Function (Deno): Role Link / PIN / Takeover QR / Refresh
+// Supabase Edge Function (Deno): Role Link / PIN / Takeover QR / Refresh / Clear Lockout
 // - Access JWT: 60 minutes (HS256)
 // - Refresh token: 24 hours, single-use and rotating, SHA-256 hashed in role_sessions
-// - Revoked on device takeover and credential regeneration
+// - PIN lockout: 5 failures -> 60s cooldown per role (or ip_hash if role unknown), Hub can clear
 
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.46.1";
 import { jwtVerify, SignJWT } from "https://esm.sh/jose@5.9.6";
@@ -16,6 +16,8 @@ const JWT_SECRET =
 
 const ACCESS_TTL_SEC = 60 * 60; // 60 minutes
 const REFRESH_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+const PIN_MAX_FAILURES = 5;
+const PIN_COOLDOWN_MS = 60_000;
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -151,7 +153,6 @@ Deno.serve(async (req: Request) => {
       return jsonResponse({ error: "INVALID_OR_EXPIRED_REFRESH_TOKEN" }, 401);
     }
 
-    // Rotate refresh token atomically (single-use: match old hash in WHERE)
     const nextRefresh = randomSecret(40);
     const nextRefreshHash = await sha256Hex(nextRefresh);
     const nextRefreshExpires = new Date(Date.now() + REFRESH_TTL_MS).toISOString();
@@ -187,6 +188,35 @@ Deno.serve(async (req: Request) => {
       station_id: sess.station_id,
       session_id: sess.session_id
     });
+  }
+
+  // ---------------------------------------------------------------------------
+  // ACTION: clear_lockout (0.4 — Verified Hub JWT clears 60s PIN cooldown)
+  // ---------------------------------------------------------------------------
+  if (action === "clear_lockout") {
+    const hub = await verifyHubCaller(req, supabase);
+    if (!hub.ok) return jsonResponse({ error: "HUB_AUTH_REQUIRED" }, 403);
+
+    const targetRole =
+      typeof payload.target_role === "string" && payload.target_role.trim()
+        ? payload.target_role.trim()
+        : "all";
+
+    const cutoff = new Date(Date.now() - PIN_COOLDOWN_MS).toISOString();
+    let query = supabase
+      .from("pin_attempts")
+      .update({ cleared_at: new Date().toISOString() })
+      .eq("succeeded", false)
+      .is("cleared_at", null)
+      .gte("attempted_at", cutoff);
+
+    if (targetRole !== "all") {
+      query = query.eq("role", targetRole);
+    }
+
+    const { error } = await query;
+    if (error) return jsonResponse({ error: "CLEAR_LOCKOUT_FAILED", detail: error.message }, 500);
+    return jsonResponse({ ok: true, cleared_role: targetRole });
   }
 
   // ---------------------------------------------------------------------------
@@ -268,6 +298,8 @@ Deno.serve(async (req: Request) => {
   // ---------------------------------------------------------------------------
   const secret = typeof payload.secret === "string" ? payload.secret.trim() : null;
   const pin = typeof payload.pin === "string" ? payload.pin.trim() : null;
+  const requestedRole =
+    typeof payload.role === "string" && payload.role.trim() ? payload.role.trim() : null;
   let takeoverToken =
     typeof payload.takeover_token === "string" ? payload.takeover_token.trim() : null;
   if (!takeoverToken && secret && secret.startsWith("takeover-")) {
@@ -282,17 +314,31 @@ Deno.serve(async (req: Request) => {
     hubOverrideAuthorized = true;
   }
 
+  // 0.4 PIN lockout: 5 failures -> 60s cooldown scoped per role when known, else per IP
   if (pin !== null) {
-    const cutoff = new Date(Date.now() - 60_000).toISOString();
-    const { count } = await supabase
+    const cutoff = new Date(Date.now() - PIN_COOLDOWN_MS).toISOString();
+    let failQuery = supabase
       .from("pin_attempts")
-      .select("id", { count: "exact", head: true })
-      .eq("ip_hash", ipHash)
+      .select("attempted_at")
       .eq("succeeded", false)
-      .gte("attempted_at", cutoff);
+      .is("cleared_at", null)
+      .gte("attempted_at", cutoff)
+      .order("attempted_at", { ascending: true });
 
-    if ((count ?? 0) >= 5) {
-      return jsonResponse({ error: "PIN_RATE_LIMITED" }, 429);
+    if (requestedRole) {
+      failQuery = failQuery.eq("role", requestedRole);
+    } else {
+      failQuery = failQuery.eq("ip_hash", ipHash);
+    }
+
+    const { data: recentFails } = await failQuery;
+    if ((recentFails?.length ?? 0) >= PIN_MAX_FAILURES) {
+      const oldest = recentFails![recentFails!.length - PIN_MAX_FAILURES]!.attempted_at;
+      const retryAfterS = Math.max(
+        1,
+        Math.ceil((Date.parse(oldest) + PIN_COOLDOWN_MS - Date.now()) / 1000)
+      );
+      return jsonResponse({ error: "PIN_RATE_LIMITED", retry_after_s: retryAfterS }, 429);
     }
   }
 
@@ -327,15 +373,20 @@ Deno.serve(async (req: Request) => {
 
     matchedRole = cred;
   } else if (pin) {
-    const { data: cred } = await supabase
+    let credQuery = supabase
       .from("role_credentials")
       .select("role, station_id, pin_code")
-      .eq("pin_code", pin)
-      .maybeSingle();
+      .eq("pin_code", pin);
+
+    if (requestedRole) {
+      credQuery = credQuery.eq("role", requestedRole);
+    }
+
+    const { data: cred } = await credQuery.maybeSingle();
 
     await supabase.from("pin_attempts").insert({
       ip_hash: ipHash,
-      role: cred?.role ?? null,
+      role: cred?.role ?? requestedRole ?? null,
       succeeded: Boolean(cred)
     });
 

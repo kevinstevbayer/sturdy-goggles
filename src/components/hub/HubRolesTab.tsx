@@ -15,6 +15,18 @@ interface RoleCredRow {
 }
 
 export function HubRolesTab({ session }: { session: RoleSession }) {
+  const [lockoutMsg, setLockoutMsg] = useState<string | null>(null);
+
+  async function handleClearPinLockouts(targetRole: string) {
+    setLockoutMsg(null);
+    const res = await callAuthSession(
+      { action: "clear_lockout", target_role: targetRole },
+      session.access_token
+    );
+    if (res.ok) {
+      setLockoutMsg("PIN cooldown cleared (" + targetRole + ")");
+    }
+  }
   const [roles, setRoles] = useState<RoleCredRow[]>([]);
   const [takeoverInfo, setTakeoverInfo] = useState<{ role: string; url: string } | null>(null);
   const [confirmRegenRole, setConfirmRegenRole] = useState<string | null>(null);
@@ -67,6 +79,16 @@ export function HubRolesTab({ session }: { session: RoleSession }) {
   return (
     <div className="p-4 lg:p-6 space-y-4">
       <h1 className="text-lg font-semibold">{t("hub.tab_roles")}</h1>
+        <div className="flex items-center gap-2">
+          {lockoutMsg && <span className="text-xs text-success font-medium">{lockoutMsg}</span>}
+          <button
+            type="button"
+            onClick={() => void handleClearPinLockouts("all")}
+            className="h-9 px-3 rounded-card border border-warning/60 bg-warning/10 text-warning text-xs font-semibold"
+          >
+            Clear PIN Lockouts · PIN தடை நீக்கு
+          </button>
+        </div>
 
       {roles.length === 0 ? (
         <p className="text-sm text-muted bg-surface border border-border rounded-card p-6 text-center">

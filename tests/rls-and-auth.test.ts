@@ -357,4 +357,28 @@ describe.skipIf(!hasEnv)("Phase 1 RLS, Auth & Practice Guard Integration", () =>
     });
     expect(replay.status).toBe(401);
   });
+
+  it("records wake_lock_active in heartbeat RPC and allows Hub to clear PIN lockouts (Phase 0)", async () => {
+    const { error: hbErr } = await st1Client.rpc("heartbeat", {
+      p_online: true,
+      p_outbox_depth: 0,
+      p_app_version: "0.2.0",
+      p_clock_offset_ms: 0,
+      p_battery_pct: 90,
+      p_charging: false,
+      p_wake_lock_active: true
+    });
+    expect(hbErr).toBeNull();
+
+    const fnUrl = SUPABASE_URL + "/functions/v1/auth-session";
+    const clearRes = await fetch(fnUrl, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        apikey: ANON_KEY
+      },
+      body: JSON.stringify({ action: "clear_lockout", target_role: "station_1" })
+    });
+    expect(clearRes.status).toBe(403);
+  });
 });

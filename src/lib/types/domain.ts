@@ -105,6 +105,7 @@ export interface AttemptRow {
   counters: Record<string, number>;
   bonus_correct: boolean | null;
   bonus_question_id?: string | null;
+  time_suspect?: boolean;
   variant: string | null;
   practice: boolean;
   voided: boolean;
@@ -155,6 +156,7 @@ export interface DeviceHeartbeatRow {
   clock_offset_ms: number;
   battery_pct: number | null;
   charging: boolean | null;
+  wake_lock_active?: boolean | null;
 }
 
 export interface BroadcastRow {

@@ -9,12 +9,20 @@ import type { AppRole, RoleSession } from "@/lib/types/domain";
 interface SessionBannersProps {
   staleVersion: boolean;
   sessionExpiring: boolean;
+  /** When false (e.g. host is in running/record/bonus/review), update chip is non-blocking and reload is deferred. */
+  canReloadNow?: boolean;
+  onApplyUpdate?: () => void;
+  /** Optional current role so PIN re-auth scopes lockout to this role (0.4). */
+  currentRole?: AppRole;
   onReauthed: (next: RoleSession) => void;
 }
 
 export function SessionBanners({
   staleVersion,
   sessionExpiring,
+  canReloadNow = true,
+  onApplyUpdate,
+  currentRole,
   onReauthed
 }: SessionBannersProps) {
   const [pin, setPin] = useState("");
@@ -28,9 +36,17 @@ export function SessionBanners({
     setBusy(true);
     setErr(null);
     try {
-      const res = await callAuthSession({ action: "login", pin: cleaned });
+      const res = await callAuthSession({
+        action: "login",
+        pin: cleaned,
+        ...(currentRole ? { role: currentRole } : {})
+      });
       if (!res.ok || typeof res.data.access_token !== "string") {
-        setErr(String(res.data.error ?? "Invalid PIN"));
+        if (res.status === 429 && typeof res.data.retry_after_s === "number") {
+          setErr("Cooldown: wait " + res.data.retry_after_s + "s (or ask Hub to clear)");
+        } else {
+          setErr(String(res.data.error ?? "Invalid PIN"));
+        }
         return;
       }
       const next: RoleSession = {
@@ -56,17 +72,26 @@ export function SessionBanners({
       {staleVersion && (
         <div
           role="status"
-          className="bg-warning/15 border-b border-warning/40 px-4 py-2 text-xs text-warning flex items-center justify-between gap-2"
+          className="bg-warning/15 border-b border-warning/40 px-4 py-2 text-xs text-warning flex flex-wrap items-center justify-between gap-2"
         >
-          <span className="font-semibold">App update available</span>
-          <button
-            type="button"
-            onClick={() => window.location.reload()}
-            className="h-8 px-3 rounded-card bg-warning text-white font-semibold inline-flex items-center gap-1"
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-            <span>Refresh</span>
-          </button>
+          <span className="font-semibold inline-flex items-center gap-1.5">
+            <RefreshCw className="w-3.5 h-3.5 shrink-0" />
+            <span>
+              {canReloadNow
+                ? "Update available · புதுப்பிப்பு உள்ளது"
+                : "Update ready (apply when idle) · புதுப்பிப்பு தயார் (சுற்றுக்குப் பின்)"}
+            </span>
+          </span>
+          {canReloadNow && (
+            <button
+              type="button"
+              onClick={() => (onApplyUpdate ? onApplyUpdate() : window.location.reload())}
+              className="h-8 px-3 rounded-card bg-warning text-white font-semibold inline-flex items-center gap-1"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>Refresh · புதுப்பி</span>
+            </button>
+          )}
         </div>
       )}
 
@@ -79,7 +104,7 @@ export function SessionBanners({
             <AlertTriangle className="w-4 h-4 shrink-0" />
             <span>Session expiring — re-enter PIN (queued results are kept)</span>
           </div>
-          <form onSubmit={handleReauth} className="flex items-center gap-2">
+          <form onSubmit={handleReauth} className="flex flex-wrap items-center gap-2">
             <input
               type="tel"
               inputMode="numeric"
