@@ -70,6 +70,13 @@ export interface StationConfig {
   bonus_pool?: BonusPoolItem[];
 }
 
+export type TeamStatus = "active" | "withdrawn" | "dq" | "no_show";
+
+export interface TeamRosterMember {
+  name: string;
+  gender: "female" | "male" | "other";
+}
+
 export interface TeamPublic {
   id: string;
   number: number;
@@ -79,6 +86,7 @@ export interface TeamPublic {
   route: number;
   route_override?: number[] | null;
   quest_track_id?: number | null;
+  status?: TeamStatus;
   withdrawn: boolean;
 }
 
@@ -87,6 +95,8 @@ export interface TeamRow extends TeamPublic {
   started_at: string | null;
   finished_at: string | null;
   duel_won: boolean;
+  roster?: TeamRosterMember[] | null;
+  roster_locked_at?: string | null;
   created_at: string;
 }
 
@@ -106,6 +116,7 @@ export interface AttemptRow {
   bonus_correct: boolean | null;
   bonus_question_id?: string | null;
   time_suspect?: boolean;
+  dnf_reason?: string | null;
   variant: string | null;
   practice: boolean;
   voided: boolean;
@@ -123,6 +134,9 @@ export interface EventSettingsRow {
   current_variant: string;
   variant_labels: string[];
   walk_time_s: number;
+  frozen_n?: number | null;
+  overdue_multiplier?: number | null;
+  travel_allowance_s?: number | null;
   event_name?: string;
   first_aid_contact?: string | null;
   cutoff_at?: string | null;

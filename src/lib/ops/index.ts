@@ -5,6 +5,8 @@ import {
   type ResetLogInput,
   type StationBoardState
 } from "@/lib/reset";
+import { isTeamExcludedFromLeaderboard } from "@/lib/scoring/phase2Rules";
+import { computeOverdueThresholdS, computeStationAverageDurationS } from "@/lib/ops/overdue";
 import type { AttemptRow, StationAdminStateRow, StationConfig, TeamRow } from "@/lib/types/domain";
 
 export interface InboundEntry {
@@ -83,6 +85,8 @@ export function computeOpsBoard(params: {
   holdLaunches?: boolean;
   holdReason?: string | null;
   cutoffAtIso?: string | null;
+  overdueMultiplier?: number | null;
+  travelAllowanceS?: number | null;
 }): OpsBoardSnapshot {
   const {
     stations,
@@ -95,10 +99,12 @@ export function computeOpsBoard(params: {
     stationAdminStates = [],
     holdLaunches = false,
     holdReason = null,
-    cutoffAtIso = null
+    cutoffAtIso = null,
+    overdueMultiplier = 2.0,
+    travelAllowanceS = 90
   } = params;
 
-  const activeTeams = teams.filter((tm) => !tm.withdrawn);
+  const activeTeams = teams.filter((tm) => !isTeamExcludedFromLeaderboard(tm));
   const teamById = new Map(activeTeams.map((tm) => [tm.id, tm]));
   const liveAttempts = attempts.filter((a) => !a.voided && !a.practice && teamById.has(a.team_id));
   const adminByStation = new Map(stationAdminStates.map((s) => [s.station_id, s]));
@@ -159,17 +165,7 @@ export function computeOpsBoard(params: {
           Date.parse(b.ended_at ?? b.scored_at ?? b.arrived_at)
       );
 
-    if (scoredAtts.length >= stations.length && stations.length > 0 && team.finished_at === null) {
-      alerts.push({
-        id: "missing_finish_" + team.id,
-        code: "missing_finish",
-        severity: "warning",
-        station_id: null,
-        team_number: team.number,
-        label: "Missing finish",
-        detail: "Team #" + team.number + " completed all stations without Hub finish"
-      });
-    }
+    // Overall finish = Station 6 submit (no Hub finish scan required per DECISIONS)
 
     const playedIds = scoredAtts.map((a) => a.station_id);
     const expectedNext = getExpectedNextStation(team.route, playedIds, team.route_override);
@@ -217,7 +213,13 @@ export function computeOpsBoard(params: {
       });
     }
 
-    if (nowMs - lastEndedMs > 240_000) {
+    const stAvgS = computeStationAverageDurationS(liveAttempts, nextStationId);
+    const overdueThresholdS = computeOverdueThresholdS({
+      stationAvgS: stAvgS,
+      multiplier: overdueMultiplier,
+      travelAllowanceS
+    });
+    if (nowMs - lastEndedMs > overdueThresholdS * 1000) {
       alerts.push({
         id: "overdue_" + team.id,
         code: "team_overdue_240s",
@@ -228,7 +230,9 @@ export function computeOpsBoard(params: {
         detail:
           "Team #" +
           team.number +
-          " >240s since Stn " +
+          " >" +
+          overdueThresholdS +
+          "s since Stn " +
           lastScored.station_id +
           " (next Stn " +
           nextStationId +

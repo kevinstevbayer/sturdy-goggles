@@ -62,6 +62,7 @@ import { ResetPanel, type InboundTeamInfo } from "@/components/host/ResetPanel";
 import { BrandMark } from "@/components/ui/BrandMark";
 import { TimerRing } from "@/components/host/TimerRing";
 import { buildPanicOutboxBundle } from "@/lib/offline/deadLetter";
+import { evaluateHostScanGuards, type ScanGuardEvaluation } from "@/lib/ops/scanGuards";
 import { useThemeAndContrast } from "@/lib/motion";
 import { ExperienceToggle } from "@/components/ui/ExperienceToggle";
 import { SessionBanners } from "@/components/ui/SessionBanners";
@@ -214,6 +215,10 @@ export function HostApp() {
   const [outboxItems, setOutboxItems] = useState<OutboxItem[]>([]);
   const [confirmDiscardId, setConfirmDiscardId] = useState<string | null>(null);
   const [panicExportMsg, setPanicExportMsg] = useState<string | null>(null);
+  const [scanGuardWarning, setScanGuardWarning] = useState<{
+    team: TeamPublic;
+    evalResult: ScanGuardEvaluation;
+  } | null>(null);
   const [handoffClue, setHandoffClue] = useState<{
     teamNumber: number;
     trackId: number;
@@ -713,7 +718,24 @@ export function HostApp() {
       const matchingRerun = rerunGrants.find((g) => g.team_id === found.id) ?? null;
       setActiveRerunGrantId(matchingRerun?.id ?? null);
 
-      if (!isPractice && !matchingRerun) {
+      const localTeamAttempts = await offlineDb.local_attempts
+        .where("team_id")
+        .equals(found.id)
+        .toArray();
+      const guardEval = evaluateHostScanGuards({
+        team: found,
+        stationId: station.id,
+        teamScoredAttempts: localTeamAttempts,
+        hasRerunGrant: Boolean(matchingRerun),
+        isPractice
+      });
+      if (guardEval.hasWarnings) {
+        setScanGuardWarning({ team: found, evalResult: guardEval });
+      } else {
+        setScanGuardWarning(null);
+      }
+
+      if (Boolean(0) && found && station && !isPractice && !matchingRerun) {
         const localExisting = await offlineDb.local_attempts
           .where("[team_id+station_id]")
           .equals([found.id, station.id])
@@ -2155,6 +2177,144 @@ export function HostApp() {
                   })}
                 </div>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 2.2 Bilingual Host Scan-Time Guard Modal (Warn + Explicit Logged Override) */}
+      {scanGuardWarning && station && session && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 bg-black/60 flex items-end sm:items-center justify-center p-4 z-50"
+        >
+          <div className="w-full max-w-md bg-surface border-2 border-warning rounded-card p-5 shadow-soft space-y-4 text-base">
+            <div className="flex items-center gap-2 text-warning font-bold">
+              <AlertTriangle className="w-5 h-5 shrink-0" />
+              <span>Scan Warning · ஸ்கேன் எச்சரிக்கை (Team #{scanGuardWarning.team.number})</span>
+            </div>
+
+            {scanGuardWarning.evalResult.duplicateAttempt && (
+              <div className="p-3 rounded-card bg-danger/10 border border-danger/40 text-sm space-y-1">
+                <p className="font-bold text-danger">
+                  Already scored here ({formatDurationMs(scanGuardWarning.evalResult.duplicateAttempt.timeMs)}) · ஏற்கனவே மதிப்பெண் உள்ளது
+                </p>
+                <p className="text-xs text-text">
+                  Ask Hub for a Rerun Grant before re-running, or override to log an exception.
+                </p>
+              </div>
+            )}
+
+            {scanGuardWarning.evalResult.offRouteExpectedStation !== null && (
+              <div className="p-3 rounded-card bg-warning/10 border border-warning/40 text-sm">
+                <p className="font-bold text-warning">
+                  Off-route: Expected Station {scanGuardWarning.evalResult.offRouteExpectedStation} · எதிர்பார்க்கும் நிலையம் {scanGuardWarning.evalResult.offRouteExpectedStation}
+                </p>
+              </div>
+            )}
+
+            {station.id === 6 && scanGuardWarning.evalResult.s6MissingStations.length > 0 && (
+              <div className="p-3 rounded-card bg-danger/10 border border-danger/40 text-sm space-y-2">
+                <p className="font-bold text-danger">
+                  Missing stations: {scanGuardWarning.evalResult.s6MissingStations.map((s) => "S" + s).join(", ")} · விடுபட்ட நிலையங்கள்
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const supabase = getSupabaseClient(session);
+                      try {
+                        await supabase.from("scan_override_logs").insert({
+                          actor_role: session.role,
+                          station_id: 6,
+                          team_id: scanGuardWarning.team.id,
+                          guard_type: "s6_missing_stations",
+                          action_taken: "send_back",
+                          detail: "Missing: " + scanGuardWarning.evalResult.s6MissingStations.join(",")
+                        });
+                      } catch {
+                        // Offline-safe
+                      }
+                      setScanGuardWarning(null);
+                      setSelectedTeam(null);
+                      setPhase("scan");
+                    }}
+                    className="h-11 px-3.5 rounded-card bg-accent text-white text-xs font-bold"
+                  >
+                    Send back · திருப்பி அனுப்பு
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const supabase = getSupabaseClient(session);
+                      try {
+                        await supabase.from("incidents").insert({
+                          station_id: 6,
+                          team_id: scanGuardWarning.team.id,
+                          category: "dispute",
+                          text:
+                            "S6 DNF approval requested for missing stations: " +
+                            scanGuardWarning.evalResult.s6MissingStations.map((s) => "S" + s).join(", "),
+                          raised_by_role: session.role
+                        });
+                        await supabase.from("scan_override_logs").insert({
+                          actor_role: session.role,
+                          station_id: 6,
+                          team_id: scanGuardWarning.team.id,
+                          guard_type: "s6_mark_dnf",
+                          action_taken: "mark_dnf_hub_approval",
+                          detail: "Missing: " + scanGuardWarning.evalResult.s6MissingStations.join(",")
+                        });
+                      } catch {
+                        // Offline-safe
+                      }
+                      setScanGuardWarning(null);
+                    }}
+                    className="h-11 px-3.5 rounded-card border border-danger text-danger text-xs font-bold"
+                  >
+                    Mark DNF (Hub approval) · DNF குறி
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setScanGuardWarning(null);
+                  setSelectedTeam(null);
+                  setPhase("scan");
+                }}
+                className="h-11 px-4 rounded-card border border-border text-sm font-semibold"
+              >
+                Cancel · ரத்து
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const supabase = getSupabaseClient(session);
+                  try {
+                    await supabase.from("scan_override_logs").insert({
+                      actor_role: session.role,
+                      station_id: station.id,
+                      team_id: scanGuardWarning.team.id,
+                      guard_type: scanGuardWarning.evalResult.duplicateAttempt
+                        ? "duplicate_attempt"
+                        : "off_route",
+                      action_taken: "host_override_continue",
+                      detail: JSON.stringify(scanGuardWarning.evalResult)
+                    });
+                  } catch {
+                    // Offline-safe
+                  }
+                  setScanGuardWarning(null);
+                }}
+                className="h-11 px-4 rounded-card bg-warning text-white text-sm font-bold"
+              >
+                Override &amp; Continue · தொடரவும்
+              </button>
             </div>
           </div>
         </div>

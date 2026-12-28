@@ -358,6 +358,74 @@ export function HubExportTab({
         {errorMsg && <p className="text-sm font-medium text-danger">{errorMsg}</p>}
       </div>
 
+      {/* 2.5 End-of-Event Head-Count Screen */}
+      <div className="bg-surface border border-border rounded-card p-5 shadow-soft space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-semibold">End-of-Event Head-Count</h2>
+          <span
+            className={
+              "px-2.5 py-0.5 rounded-full text-xs font-semibold " +
+              (checklist.headCount.allAccounted
+                ? "bg-success/15 text-success"
+                : "bg-danger/15 text-danger")
+            }
+          >
+            {checklist.headCount.allAccounted
+              ? "All Accounted ✓"
+              : checklist.headCount.unaccountedTeams.length + " Unaccounted"}
+          </span>
+        </div>
+        <div className="grid grid-cols-4 gap-2 text-center text-xs bg-bg p-2.5 rounded-card tabular-nums">
+          <div>
+            <p className="text-muted">Finished</p>
+            <p className="text-base font-bold text-success">{checklist.headCount.finishedTeams.length}</p>
+          </div>
+          <div>
+            <p className="text-muted">Withdrawn</p>
+            <p className="text-base font-bold text-warning">{checklist.headCount.withdrawnTeams.length}</p>
+          </div>
+          <div>
+            <p className="text-muted">DQ</p>
+            <p className="text-base font-bold text-danger">{checklist.headCount.dqTeams.length}</p>
+          </div>
+          <div>
+            <p className="text-muted">No-Show</p>
+            <p className="text-base font-bold text-muted">{checklist.headCount.noShowTeams.length}</p>
+          </div>
+        </div>
+        {checklist.headCount.unaccountedTeams.length > 0 && (
+          <div className="divide-y divide-border border border-danger/40 rounded-card bg-bg text-xs">
+            {checklist.headCount.unaccountedTeams.map((tm) => (
+              <div key={tm.id} className="p-2.5 flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold">
+                  Team #{tm.number} · {tm.church}
+                </span>
+                <div className="flex items-center gap-1.5">
+                  {(["withdrawn", "dq", "no_show"] as const).map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={async () => {
+                        const supabase = getSupabaseClient(session);
+                        await supabase.rpc("hub_set_team_status", {
+                          p_team_id: tm.id,
+                          p_status: st,
+                          p_reason: "end_of_event_headcount_" + st
+                        });
+                        await onRefresh();
+                      }}
+                      className="h-7 px-2 rounded border border-border bg-surface uppercase font-semibold hover:border-danger hover:text-danger"
+                    >
+                      {st.replace("_", " ")}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
       {/* 1.3 Panic Import Attempts JSON (from offline Host device) */}
       <div className="bg-surface border border-border rounded-card p-5 shadow-soft space-y-3">
         <div className="flex items-center gap-2">

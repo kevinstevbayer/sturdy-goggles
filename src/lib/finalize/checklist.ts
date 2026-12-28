@@ -1,10 +1,11 @@
+import { evaluateHeadCount, type HeadCountSummary } from "@/lib/ops/overdue";
 import type { ScoringResult } from "@/lib/scoring";
 import type { AttemptRow, DeviceHeartbeatRow, TeamRow } from "@/lib/types/domain";
 
 export const OUTBOX_HARD_BLOCK_WINDOW_MS = 10 * 60_000;
 
 export interface FinalizeBlocker {
-  code: "incomplete_teams" | "podium_tie" | "queued_devices";
+  code: "incomplete_teams" | "podium_tie" | "queued_devices" | "headcount_incomplete";
   label: string;
   detail: string;
   /** True when the blocker cannot be bypassed via override (1.4). */
@@ -16,6 +17,7 @@ export interface FinalizeChecklistResult {
   hasHardBlock: boolean;
   blockers: FinalizeBlocker[];
   expectedStationCounts: Record<string, number>;
+  headCount: HeadCountSummary;
 }
 
 /**
@@ -112,6 +114,19 @@ export function evaluateFinalizeChecklist(params: {
     });
   }
 
+  const headCount = evaluateHeadCount(teams, attempts);
+  if (!headCount.allAccounted) {
+    blockers.push({
+      code: "headcount_incomplete",
+      label: "End-of-event Head-Count incomplete (Hard Block)",
+      detail:
+        headCount.unaccountedTeams.length +
+        " team(s) not yet marked Finished (S6), Withdrawn, DQ, or No-Show: " +
+        headCount.unaccountedTeams.map((t) => "#" + t.number).join(", "),
+      hardBlock: true
+    });
+  }
+
   const hasHardBlock = blockers.some((b) => b.hardBlock === true);
   const stationIds = Array.from({ length: stationCount }, (_, i) => i + 1);
 
@@ -119,6 +134,7 @@ export function evaluateFinalizeChecklist(params: {
     canFinalize: blockers.length === 0,
     hasHardBlock,
     blockers,
-    expectedStationCounts: computeExpectedStationCounts(attempts, stationIds)
+    expectedStationCounts: computeExpectedStationCounts(attempts, stationIds),
+    headCount
   };
 }
