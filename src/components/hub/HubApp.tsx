@@ -735,11 +735,6 @@ export function HubApp() {
   return (
     <div className="relative min-h-[100dvh] text-[var(--text)] flex flex-col lg:flex-row">
       <SilkBackground intensity="work" />
-        {/* Compact Top-Right Theme & Sunlight Bar (fallback mount) */}
-        <div className="fixed top-3 right-4 z-40 flex items-center gap-2.5">
-          <SunlightToggle compact />
-          <EclipseToggle scale={0.34} />
-        </div>
       {/* Desktop sidebar */}
       <aside className="hidden lg:flex lg:w-56 flex-col border-r border-[var(--rim-subtle)] bg-[var(--surface-strong)] p-3 gap-1 shrink-0">
         <div className="px-3 py-2 space-y-2">
@@ -813,6 +808,11 @@ export function HubApp() {
       </aside>
 
       <div className="flex-1 min-w-0 flex flex-col pb-20 lg:pb-0">
+        {/* Hub Top-Right Utility Strip */}
+        <div className="flex items-center justify-end gap-2.5 px-4 lg:px-6 py-2 border-b border-[var(--rim-subtle)]">
+          <SunlightToggle compact />
+          <EclipseToggle scale={0.34} />
+        </div>
         <SessionBanners
           staleVersion={staleVersion}
           sessionExpiring={sessionExpiring}
