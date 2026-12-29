@@ -14,19 +14,31 @@ import {
   BottomSheet,
   EmptyState,
   GlassButton,
-  GlassInput
+  GlassInput,
+  Select
 } from "@/components/glass";
+import type { TeamRosterMember } from "@/lib/types/domain";
 
 interface HubTeamsToolbarProps {
   teamCount: number;
   nextTeamNumber: number;
-  onAddTeam: (params: { number: number; church: string; teamName: string }) => Promise<void>;
+  onAddTeam: (params: {
+    number: number;
+    church: string;
+    members: TeamRosterMember[];
+  }) => Promise<void>;
   onScanLaunch: () => void;
   onScanFinish: () => void;
   onToggleBulkCsv: () => void;
   onPrintClues: () => void;
   onPrintCards: () => void;
 }
+
+const DEFAULT_MEMBERS: TeamRosterMember[] = [
+  { name: "", gender: "female" },
+  { name: "", gender: "male" },
+  { name: "", gender: "male" }
+];
 
 export function HubTeamsToolbar({
   teamCount,
@@ -41,16 +53,22 @@ export function HubTeamsToolbar({
   const [addOpen, setAddOpen] = useState(false);
   const [teamNum, setTeamNum] = useState(String(nextTeamNumber));
   const [church, setChurch] = useState("");
-  const [teamName, setTeamName] = useState("");
+  const [members, setMembers] = useState<TeamRosterMember[]>(DEFAULT_MEMBERS);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
   function openAddSheet() {
     setTeamNum(String(nextTeamNumber));
     setChurch("");
-    setTeamName("");
+    setMembers(DEFAULT_MEMBERS.map((m) => ({ ...m })));
     setErr(null);
     setAddOpen(true);
+  }
+
+  function updateMember(index: number, patch: Partial<TeamRosterMember>) {
+    setMembers((prev) =>
+      prev.map((m, idx) => (idx === index ? { ...m, ...patch } : m))
+    );
   }
 
   async function handleSubmit(e: FormEvent) {
@@ -67,7 +85,11 @@ export function HubTeamsToolbar({
     setBusy(true);
     setErr(null);
     try {
-      await onAddTeam({ number: num, church: church.trim(), teamName: teamName.trim() });
+      await onAddTeam({
+        number: num,
+        church: church.trim(),
+        members: members.map((m) => ({ name: m.name.trim(), gender: m.gender }))
+      });
       setAddOpen(false);
     } catch {
       setErr("Could not add team. Check if that team number already exists.");
@@ -165,7 +187,7 @@ export function HubTeamsToolbar({
         />
       )}
 
-      {/* Add Team BottomSheet wired to existing Hub add flow */}
+      {/* Add Team BottomSheet with 3 Member Names (replaces Team Name) */}
       <BottomSheet
         open={addOpen}
         onClose={() => setAddOpen(false)}
@@ -191,13 +213,37 @@ export function HubTeamsToolbar({
             placeholder="e.g. Grace Fellowship"
             required
           />
-          <GlassInput
-            id="add-team-name"
-            label="Team Name (optional)"
-            value={teamName}
-            onChange={(e) => setTeamName(e.target.value)}
-            placeholder="e.g. Vanguard"
-          />
+
+          <div className="space-y-2.5 pt-1">
+            <p className="text-xs font-semibold text-[var(--text-muted)] px-1">
+              3 Team Members
+            </p>
+            {members.map((member, idx) => (
+              <div key={idx} className="grid grid-cols-[1fr_112px] gap-2 items-center">
+                <GlassInput
+                  id={"add-team-member-" + idx}
+                  value={member.name}
+                  onChange={(e) => updateMember(idx, { name: e.target.value })}
+                  placeholder={"Member " + (idx + 1) + " name"}
+                  aria-label={"Member " + (idx + 1) + " name"}
+                />
+                <Select
+                  value={member.gender}
+                  onChange={(e) =>
+                    updateMember(idx, {
+                      gender: e.target.value as TeamRosterMember["gender"]
+                    })
+                  }
+                  aria-label={"Member " + (idx + 1) + " gender"}
+                >
+                  <option value="female">Female</option>
+                  <option value="male">Male</option>
+                  <option value="other">Other</option>
+                </Select>
+              </div>
+            ))}
+          </div>
+
           {err && (
             <p role="alert" className="text-xs font-semibold text-[var(--danger)] px-1">
               {err}

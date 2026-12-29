@@ -36,7 +36,7 @@ export function HubCheckInModal({
   const [matchedTeam, setMatchedTeam] = useState<TeamRow | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [walkInChurch, setWalkInChurch] = useState("");
-  const [walkInName, setWalkInName] = useState("");
+  const [walkInMembers, setWalkInMembers] = useState<[string, string, string]>(["", "", ""]);
   const [spareTeamId, setSpareTeamId] = useState("");
   const [spareToken, setSpareToken] = useState<string>(SPARE_QR_TOKENS[0]);
 
@@ -87,10 +87,19 @@ export function HubCheckInModal({
     const balancedRoute = pickBalancedRoute(teams);
     const supabase = getSupabaseClient(session);
     const token = "WALK" + String(nextNum).padStart(4, "0");
+    const roster = walkInMembers.map((name, idx) => ({
+      name: name.trim(),
+      gender: (idx === 0 ? "female" : "male") as "female" | "male" | "other"
+    }));
+    const joinedNames = roster
+      .map((m) => m.name)
+      .filter(Boolean)
+      .join(", ");
     await supabase.from("teams").insert({
       number: nextNum,
       church: walkInChurch.trim(),
-      team_name: walkInName.trim() || null,
+      team_name: joinedNames || null,
+      roster,
       token,
       route: balancedRoute,
       quest_track_id: ((nextNum - 1) % 20) + 1,
@@ -101,7 +110,7 @@ export function HubCheckInModal({
       "Added Walk-In Team #" + nextNum + " on Route " + String.fromCharCode(65 + balancedRoute)
     );
     setWalkInChurch("");
-    setWalkInName("");
+    setWalkInMembers(["", "", ""]);
     await onRefresh();
   }
 
@@ -226,11 +235,20 @@ export function HubCheckInModal({
               onChange={(e) => setWalkInChurch(e.target.value)}
               placeholder="Church name"
             />
-            <GlassInput
-              value={walkInName}
-              onChange={(e) => setWalkInName(e.target.value)}
-              placeholder="Team name (optional)"
-            />
+            {([0, 1, 2] as const).map((idx) => (
+              <GlassInput
+                key={idx}
+                value={walkInMembers[idx]}
+                onChange={(e) =>
+                  setWalkInMembers((prev) => {
+                    const next: [string, string, string] = [...prev];
+                    next[idx] = e.target.value;
+                    return next;
+                  })
+                }
+                placeholder={"Member " + (idx + 1) + " name"}
+              />
+            ))}
             <GlassButton
               variant="primary"
               fullWidth

@@ -1075,12 +1075,17 @@ export function HubApp() {
             <HubTeamsToolbar
               teamCount={teams.length}
               nextTeamNumber={teams.reduce((m, tm) => Math.max(m, tm.number), 0) + 1}
-              onAddTeam={async ({ number, church, teamName }) => {
+              onAddTeam={async ({ number, church, members }) => {
                 const supabase = getSupabaseClient(session);
+                const joinedNames = members
+                  .map((m) => m.name.trim())
+                  .filter(Boolean)
+                  .join(", ");
                 const { error } = await supabase.from("teams").insert({
                   number,
                   church,
-                  team_name: teamName || null,
+                  team_name: joinedNames || null,
+                  roster: members,
                   token: Math.random().toString(36).slice(2, 10).toUpperCase(),
                   route: (number - 1) % 5,
                   quest_track_id: ((number - 1) % 20) + 1,
