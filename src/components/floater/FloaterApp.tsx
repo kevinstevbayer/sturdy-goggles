@@ -145,7 +145,7 @@ export function FloaterApp() {
           <span>{t("common.sign_out")}</span>
         </button>
         </div>
-        <div className="flex items-center gap-2 ml-auto"><EclipseToggle scale={0.5} /><SunlightToggle compact /></div>
+        <div className="flex items-center gap-2 ml-auto"><EclipseToggle scale={0.34} /><SunlightToggle compact /></div>
       </header>
 
       {emergencies.map((em) => (

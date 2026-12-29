@@ -794,13 +794,6 @@ export function HubApp() {
             </button>
           );
         })}
-        <div className="py-2 flex flex-col gap-2 border-t border-[var(--rim-subtle)]">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-[var(--text-muted)]">Theme</span>
-            <EclipseToggle scale={0.5} />
-          </div>
-          <SunlightToggle compact className="w-full" />
-        </div>
         <button
           type="button"
           onClick={() => {
@@ -1214,46 +1207,9 @@ export function HubApp() {
               </div>
             )}
 
-            <form
-              onSubmit={handleAddTeam}
-              className="glass-card p-4  grid grid-cols-1 md:grid-cols-4 gap-3"
-            >
-              <input
-                type="number"
-                required
-                min={1}
-                max={settings?.max_teams ?? 30}
-                value={newNumber}
-                onChange={(e) => setNewNumber(e.target.value)}
-                placeholder="Team #"
-                className="h-11 px-3 rounded-2xl border border-[var(--rim-subtle)] bg-[var(--surface)]"
-              />
-              <input
-                type="text"
-                required
-                value={newChurch}
-                onChange={(e) => setNewChurch(e.target.value)}
-                placeholder="Church"
-                className="h-11 px-3 rounded-2xl border border-[var(--rim-subtle)] bg-[var(--surface)]"
-              />
-              <input
-                type="text"
-                value={newTeamName}
-                onChange={(e) => setNewTeamName(e.target.value)}
-                placeholder="Team name (optional)"
-                className="h-11 px-3 rounded-2xl border border-[var(--rim-subtle)] bg-[var(--surface)]"
-              />
-              <button type="submit" className="h-11 px-4 rounded-[24px] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] font-semibold">
-                {t("hub.add_team")}
-              </button>
-              {formMsg && <p className="text-sm text-[var(--danger)] md:col-span-4">{formMsg}</p>}
-            </form>
+            
 
-            {teams.length === 0 ? (
-              <p className="text-sm text-[var(--text-muted)] py-8 text-center glass-card">
-                {t("hub.empty_teams")}
-              </p>
-            ) : (
+            {teams.length === 0 ? null : (
               <div className="glass-card divide-y divide-[var(--rim-subtle)]">
                 {teams.map((tm) => (
                   <div key={tm.id} className="p-3 flex flex-wrap items-center justify-between gap-3 text-sm">

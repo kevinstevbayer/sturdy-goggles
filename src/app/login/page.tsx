@@ -99,11 +99,17 @@ export default function LoginPage() {
   const canSubmit = pin.length === 6 && !busy && !offline;
 
   return (
-    <div className="relative min-h-[100dvh] w-full flex flex-col items-center justify-center px-5 py-6 safe-pt safe-pb overflow-x-hidden">
+    <div className="relative min-h-[100dvh] w-full flex flex-col px-5 py-4 safe-pt safe-pb overflow-x-hidden">
       <SilkBackground intensity="hero" />
 
-      {/* Centered single column: Cross + Full Title -> PIN Card + Sign In -> Full-Size Eclipse Toggle -> Sunlight */}
-      <main className="w-full max-w-sm flex flex-col items-center gap-6 glass-page-enter">
+      {/* Compact Top-Right Theme & Sunlight Controls */}
+      <header className="w-full max-w-5xl mx-auto flex items-center justify-end gap-2.5 pt-1">
+        <SunlightToggle compact />
+        <EclipseToggle scale={0.34} />
+      </header>
+
+      {/* Centered Single-Column Sign-In */}
+      <main className="flex-1 w-full max-w-sm mx-auto flex flex-col items-center justify-center gap-6 py-4 glass-page-enter">
         <div className="w-full flex flex-col items-center gap-2 text-center">
           <BrandMark size="lg" centered />
           {offline && (
@@ -113,7 +119,6 @@ export default function LoginPage() {
           )}
         </div>
 
-        {/* PIN Card & Sign-In CTA (kept compact so Sign In remains visible above mobile keypad) */}
         <GlassCard padding="lg" error={Boolean(errorMsg)} className="w-full space-y-5">
           <form onSubmit={handleSubmit} className="space-y-5">
             <PinCodeInput
@@ -150,12 +155,6 @@ export default function LoginPage() {
             </GlassButton>
           </form>
         </GlassCard>
-
-        {/* Full-size Liquid Glass Eclipse Theme Toggle + separate Sunlight switch */}
-        <div className="flex flex-col items-center gap-4 pt-1">
-          <EclipseToggle scale={1} />
-          <SunlightToggle />
-        </div>
       </main>
     </div>
   );

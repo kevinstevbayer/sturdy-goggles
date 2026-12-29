@@ -31,7 +31,7 @@ export interface EclipseToggleProps {
   className?: string;
 }
 
-export function EclipseToggle({ scale = 1, className = "" }: EclipseToggleProps) {
+export function EclipseToggle({ scale = 0.35, className = "" }: EclipseToggleProps) {
   const { theme, contrast, setTheme } = useThemeAndContrast();
   const reducedMotion = useReducedMotion();
   const uid = useId().replace(/:/g, "");
@@ -194,7 +194,7 @@ export function EclipseToggle({ scale = 1, className = "" }: EclipseToggleProps)
       aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"}
       onClick={handleToggle}
       className={
-        "relative inline-flex items-center justify-center select-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-4 rounded-full active:scale-[0.98] transition-transform " +
+        "relative shrink-0 inline-flex items-center justify-center select-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-4 rounded-full active:scale-[0.98] transition-transform " +
         className
       }
       style={{
@@ -206,11 +206,11 @@ export function EclipseToggle({ scale = 1, className = "" }: EclipseToggleProps)
     >
       {/* Scaled 278 x 160 stage: track (234x87) centered at x=22..256, y=36.5..123.5 */}
       <div
-        className="relative"
+        className="absolute left-1/2 top-1/2"
         style={{
           width: "278px",
           height: "160px",
-          transform: "scale(" + scale + ")",
+          transform: "translate(-50%, -50%) scale(" + scale + ")",
           transformOrigin: "center center"
         }}
       >

@@ -221,7 +221,7 @@ export default function PresenterPage() {
           >
             {podiumMode ? "Exit Podium" : "Podium Reveal"}
           </GlassButton>
-          <EclipseToggle scale={0.5} />
+          <EclipseToggle scale={0.34} />
           <SunlightToggle compact />
           <GlassButton
             variant="secondary"

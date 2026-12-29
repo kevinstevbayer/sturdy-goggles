@@ -2000,7 +2000,7 @@ export function HostApp() {
               <div className="flex items-center justify-between">
                 <span className="font-medium">Theme</span>
                 <div className="flex flex-col items-end gap-2">
-                  <EclipseToggle scale={0.5} />
+                  <EclipseToggle scale={0.34} />
                   <SunlightToggle compact />
                 </div>
               </div>

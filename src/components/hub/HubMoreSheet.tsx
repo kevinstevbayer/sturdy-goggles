@@ -103,7 +103,7 @@ export function HubMoreSheet({
         <div className="pt-3 border-t border-[var(--rim-subtle)] space-y-3">
           <div className="flex items-center justify-between gap-3 px-1">
             <span className="text-sm font-semibold text-[var(--text)]">Theme</span>
-            <EclipseToggle scale={0.5} />
+            <EclipseToggle scale={0.34} />
           </div>
           <div className="flex items-center justify-between gap-3 px-1">
             <span className="text-sm font-semibold text-[var(--text)]">Outdoor readability</span>
