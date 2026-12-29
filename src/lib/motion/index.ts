@@ -2,20 +2,22 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-export type ExperienceMode = "basic" | "animated";
-export type ThemePreference = "auto" | "light" | "dark";
+export type ResolvedTheme = "light" | "dark";
 export type ContrastMode = "normal" | "high";
 
-const EXP_KEY = "experience";
-const LOW_END_OVERRIDE_KEY = "th2027_low_end_override";
 const THEME_KEY = "th2027_theme";
 const CONTRAST_KEY = "th2027_contrast";
+const LEGACY_EXP_KEY = "experience";
+const LEGACY_LOW_END_KEY = "th2027_low_end_override";
 
 export const MOTION_TOKENS = {
-  durFastMs: 120,
+  durFastMs: 140,
+  durPageMs: 200,
   durBaseMs: 220,
   durSlowMs: 400,
   easeStandard: [0.2, 0, 0, 1] as const,
+  springSheet: { type: "spring" as const, stiffness: 220, damping: 24 },
+  springNav: { type: "spring" as const, stiffness: 220, damping: 24 },
   springNumber: { stiffness: 300, damping: 28 },
   staggerMs: 30,
   maxStaggerItems: 8
@@ -54,19 +56,31 @@ export function useReducedMotion(): boolean {
   return reduced;
 }
 
-export function useLowEnd(): {
-  lowEnd: boolean;
-  override: "auto" | "on" | "off";
-  setOverride: (next: "auto" | "on" | "off") => void;
-} {
-  const [override, setOverrideState] = useState<"auto" | "on" | "off">("auto");
+/**
+ * Automatic low-end frame detector — used strictly to pause the WebGL silk shader
+ * on low-end devices (Section 9), never to swap UI modes.
+ */
+export function useLowEnd(): { lowEnd: boolean } {
   const [autoDetected, setAutoDetected] = useState(false);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const saved = window.localStorage.getItem(LOW_END_OVERRIDE_KEY);
-    if (saved === "on" || saved === "off" || saved === "auto") {
-      setOverrideState(saved);
+    // Clean up legacy Basic/Animated keys (Rule 3)
+    try {
+      window.localStorage.removeItem(LEGACY_EXP_KEY);
+      window.localStorage.removeItem(LEGACY_LOW_END_KEY);
+      delete document.documentElement.dataset.experience;
+    } catch {
+      // ignore
+    }
+
+    const nav = navigator as Navigator & { deviceMemory?: number };
+    if (
+      (typeof nav.deviceMemory === "number" && nav.deviceMemory <= 2) ||
+      (typeof nav.hardwareConcurrency === "number" && nav.hardwareConcurrency <= 2)
+    ) {
+      setAutoDetected(true);
+      return;
     }
 
     let rafId = 0;
@@ -97,108 +111,134 @@ export function useLowEnd(): {
     return () => window.cancelAnimationFrame(rafId);
   }, []);
 
-  const setOverride = useCallback((next: "auto" | "on" | "off") => {
-    setOverrideState(next);
-    if (typeof window !== "undefined") {
-      window.localStorage.setItem(LOW_END_OVERRIDE_KEY, next);
-    }
-  }, []);
-
-  const lowEnd = override === "on" ? true : override === "off" ? false : autoDetected;
-  return { lowEnd, override, setOverride };
+  return { lowEnd: autoDetected };
 }
 
-export function useExperience(): {
-  experience: ExperienceMode;
-  setExperience: (mode: ExperienceMode) => void;
-  reducedMotion: boolean;
-  lowEnd: boolean;
+function getSystemTheme(): ResolvedTheme {
+  if (typeof window === "undefined" || !window.matchMedia) return "light";
+  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
+function readInitialTheme(): ResolvedTheme {
+  if (typeof document !== "undefined") {
+    const attr = document.documentElement.dataset.theme;
+    if (attr === "light" || attr === "dark") return attr;
+  }
+  if (typeof window !== "undefined") {
+    const saved = window.localStorage.getItem(THEME_KEY);
+    if (saved === "light" || saved === "dark") return saved;
+  }
+  return getSystemTheme();
+}
+
+function readInitialContrast(): ContrastMode {
+  if (typeof document !== "undefined") {
+    if (document.documentElement.dataset.contrast === "high") return "high";
+  }
+  if (typeof window !== "undefined") {
+    if (window.localStorage.getItem(CONTRAST_KEY) === "high") return "high";
+  }
+  return "normal";
+}
+
+/**
+ * Liquid Glass Eclipse theme & Sunlight contrast hook.
+ * - With no saved choice, follows the OS system theme automatically.
+ * - Toggling saves an explicit "light" | "dark" preference and broadcasts across components.
+ * - Sunlight mode ("high") is independent and disables glass, blur, and WebGL shader.
+ */
+export function useThemeAndContrast(): {
+  theme: ResolvedTheme;
+  contrast: ContrastMode;
+  setTheme: (next: ResolvedTheme) => void;
+  toggleTheme: () => void;
+  setContrast: (next: ContrastMode) => void;
+  toggleSunlight: () => void;
 } {
-  const reducedMotion = useReducedMotion();
-  const { lowEnd } = useLowEnd();
-  const [stored, setStored] = useState<ExperienceMode | null>(null);
+  const [theme, setThemeState] = useState<ResolvedTheme>(() => readInitialTheme());
+  const [contrast, setContrastState] = useState<ContrastMode>(() => readInitialContrast());
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const saved = window.localStorage.getItem(EXP_KEY);
-    if (saved === "basic" || saved === "animated") {
-      setStored(saved);
-    }
-    const onCustom = (e: Event) => {
-      const val = (e as CustomEvent<ExperienceMode>).detail;
-      if (val === "basic" || val === "animated") setStored(val);
+
+    const syncFromStorage = () => {
+      const savedTheme = window.localStorage.getItem(THEME_KEY);
+      const resolved: ResolvedTheme =
+        savedTheme === "light" || savedTheme === "dark" ? savedTheme : getSystemTheme();
+      const savedContrast = window.localStorage.getItem(CONTRAST_KEY);
+      const cVal: ContrastMode = savedContrast === "high" ? "high" : "normal";
+
+      setThemeState(resolved);
+      setContrastState(cVal);
+      document.documentElement.dataset.theme = resolved;
+      document.documentElement.dataset.contrast = cVal;
     };
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === EXP_KEY && (e.newValue === "basic" || e.newValue === "animated")) {
-        setStored(e.newValue);
+
+    syncFromStorage();
+
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const onSystemChange = () => {
+      const saved = window.localStorage.getItem(THEME_KEY);
+      if (saved !== "light" && saved !== "dark") {
+        const sys = getSystemTheme();
+        setThemeState(sys);
+        document.documentElement.dataset.theme = sys;
       }
     };
-    window.addEventListener("th2027-experience-change", onCustom);
-    window.addEventListener("storage", onStorage);
+
+    const onThemeEvent = (e: Event) => {
+      const detail = (e as CustomEvent<ResolvedTheme>).detail;
+      if (detail === "light" || detail === "dark") {
+        setThemeState(detail);
+      }
+    };
+
+    const onContrastEvent = (e: Event) => {
+      const detail = (e as CustomEvent<ContrastMode>).detail;
+      if (detail === "normal" || detail === "high") {
+        setContrastState(detail);
+      }
+    };
+
+    mq.addEventListener("change", onSystemChange);
+    window.addEventListener("th2027-theme-change", onThemeEvent);
+    window.addEventListener("th2027-contrast-change", onContrastEvent);
+    window.addEventListener("storage", syncFromStorage);
+
     return () => {
-      window.removeEventListener("th2027-experience-change", onCustom);
-      window.removeEventListener("storage", onStorage);
+      mq.removeEventListener("change", onSystemChange);
+      window.removeEventListener("th2027-theme-change", onThemeEvent);
+      window.removeEventListener("th2027-contrast-change", onContrastEvent);
+      window.removeEventListener("storage", syncFromStorage);
     };
   }, []);
 
-  // Respect explicit user selection; default to basic when OS reduced-motion or low-end is detected
-  const effective: ExperienceMode = stored ?? (reducedMotion || lowEnd ? "basic" : "animated");
-
-  useEffect(() => {
-    if (typeof document !== "undefined") {
-      document.documentElement.dataset.experience = effective;
-    }
-  }, [effective]);
-
-  const setExperience = useCallback((mode: ExperienceMode) => {
-    setStored(mode);
-    if (typeof window !== "undefined") {
-      window.localStorage.setItem(EXP_KEY, mode);
-      document.documentElement.dataset.experience = mode;
-      window.dispatchEvent(new CustomEvent("th2027-experience-change", { detail: mode }));
-    }
-  }, []);
-
-  return { experience: effective, setExperience, reducedMotion, lowEnd };
-}
-
-export function useThemeAndContrast(): {
-  theme: ThemePreference;
-  contrast: ContrastMode;
-  setTheme: (next: ThemePreference) => void;
-  setContrast: (next: ContrastMode) => void;
-} {
-  const [theme, setThemeState] = useState<ThemePreference>("auto");
-  const [contrast, setContrastState] = useState<ContrastMode>("normal");
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const savedTheme = window.localStorage.getItem(THEME_KEY);
-    const savedContrast = window.localStorage.getItem(CONTRAST_KEY);
-    const tVal: ThemePreference =
-      savedTheme === "light" || savedTheme === "dark" || savedTheme === "auto" ? savedTheme : "auto";
-    const cVal: ContrastMode = savedContrast === "high" ? "high" : "normal";
-    setThemeState(tVal);
-    setContrastState(cVal);
-    document.documentElement.dataset.theme = tVal;
-    document.documentElement.dataset.contrast = cVal;
-  }, []);
-
-  const setTheme = useCallback((next: ThemePreference) => {
+  const setTheme = useCallback((next: ResolvedTheme) => {
     setThemeState(next);
     if (typeof window !== "undefined") {
       window.localStorage.setItem(THEME_KEY, next);
       document.documentElement.dataset.theme = next;
+      window.dispatchEvent(new CustomEvent("th2027-theme-change", { detail: next }));
     }
   }, []);
+
+  const toggleTheme = useCallback(() => {
+    const next: ResolvedTheme = theme === "dark" ? "light" : "dark";
+    setTheme(next);
+  }, [theme, setTheme]);
 
   const setContrast = useCallback((next: ContrastMode) => {
     setContrastState(next);
     if (typeof window !== "undefined") {
       window.localStorage.setItem(CONTRAST_KEY, next);
       document.documentElement.dataset.contrast = next;
+      window.dispatchEvent(new CustomEvent("th2027-contrast-change", { detail: next }));
     }
   }, []);
 
-  return { theme, contrast, setTheme, setContrast };
+  const toggleSunlight = useCallback(() => {
+    setContrast(contrast === "high" ? "normal" : "high");
+  }, [contrast, setContrast]);
+
+  return { theme, contrast, setTheme, toggleTheme, setContrast, toggleSunlight };
 }

@@ -1,7 +1,15 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { AlertTriangle, Camera, CheckCircle2, Plus, QrCode, UserCheck, X } from "lucide-react";
+import { AlertTriangle, Camera, CheckCircle2, Plus, QrCode } from "lucide-react";
+import {
+  BottomSheet,
+  GlassButton,
+  GlassCard,
+  GlassInput,
+  Select,
+  StatusPill
+} from "@/components/glass";
 import { QrScanner } from "@/components/qr/QrScanner";
 import { computeCheckInStats, pickBalancedRoute, SPARE_QR_TOKENS } from "@/lib/ops/checkin";
 import { validateTeamRoster } from "@/lib/ops/roster";
@@ -33,8 +41,6 @@ export function HubCheckInModal({
   const [spareToken, setSpareToken] = useState<string>(SPARE_QR_TOKENS[0]);
 
   const stats = useMemo(() => computeCheckInStats(teams), [teams]);
-
-  if (!open) return null;
 
   function resolveTeamByQuery(raw: string) {
     const cleaned = raw.trim().toUpperCase();
@@ -92,10 +98,7 @@ export function HubCheckInModal({
       checked_in_at: new Date().toISOString()
     });
     setFeedback(
-      "Added Walk-In Team #" +
-        nextNum +
-        " on Route " +
-        String.fromCharCode(65 + balancedRoute)
+      "Added Walk-In Team #" + nextNum + " on Route " + String.fromCharCode(65 + balancedRoute)
     );
     setWalkInChurch("");
     setWalkInName("");
@@ -118,220 +121,177 @@ export function HubCheckInModal({
   const matchedRoster = matchedTeam ? validateTeamRoster(matchedTeam.roster) : null;
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50"
-      onClick={onClose}
+    <BottomSheet
+      open={open}
+      onClose={onClose}
+      title="Hub Check-In Scan · வருகைப் பதிவு"
+      subtitle={stats.summaryLabel}
+      maxWidthClass="max-w-2xl"
     >
-      <div
-        className="w-full max-w-2xl bg-surface border border-border rounded-card p-5 shadow-soft space-y-4 max-h-[90dvh] overflow-y-auto"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between border-b border-border pb-3">
-          <div>
-            <h2 className="text-base font-bold inline-flex items-center gap-2">
-              <UserCheck className="w-5 h-5 text-accent" />
-              <span>Hub Check-In Scan · வருகைப் பதிவு</span>
-            </h2>
-            <p className="text-sm font-semibold text-success tabular-nums mt-0.5">
-              {stats.summaryLabel}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="h-9 px-3 rounded-card border border-border text-xs inline-flex items-center gap-1"
+      <div className="space-y-4">
+        {/* Camera toggle & manual lookup */}
+        <div className="flex flex-wrap items-center gap-2">
+          <GlassButton
+            variant="secondary"
+            leftIcon={<Camera className="w-4 h-4" />}
+            onClick={() => setCameraOn((v) => !v)}
           >
-            <X className="w-3.5 h-3.5" />
-            <span>Close</span>
-          </button>
-        </div>
-
-        {/* Continuous Camera Scanner + Manual Lookup */}
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <button
-              type="button"
-              onClick={() => setCameraOn((v) => !v)}
-              className="h-9 px-3 rounded-card border border-border bg-bg text-xs font-semibold inline-flex items-center gap-1.5"
-            >
-              <Camera className="w-4 h-4" />
-              <span>{cameraOn ? "Pause Camera" : "Resume Camera"}</span>
-            </button>
-            <div className="flex gap-1.5">
-              <input
-                type="text"
-                value={manualInput}
-                onChange={(e) => setManualInput(e.target.value)}
-                placeholder="Team # or QR token"
-                className="h-9 w-40 px-2.5 rounded-card border border-border bg-bg text-xs"
-              />
-              <button
-                type="button"
-                onClick={() => resolveTeamByQuery(manualInput)}
-                className="h-9 px-3 rounded-card bg-accent text-white text-xs font-semibold"
-              >
-                Find
-              </button>
-            </div>
+            {cameraOn ? "Pause Camera" : "Resume Camera"}
+          </GlassButton>
+          <div className="flex-1 min-w-[180px] flex items-center gap-2">
+            <GlassInput
+              value={manualInput}
+              onChange={(e) => setManualInput(e.target.value)}
+              placeholder="Team # or QR token"
+              aria-label="Team number or token"
+            />
+            <GlassButton variant="primary" onClick={() => resolveTeamByQuery(manualInput)}>
+              Find
+            </GlassButton>
           </div>
-
-          {cameraOn && (
-            <div className="rounded-card overflow-hidden border border-border max-h-56">
-              <QrScanner onScan={(val: string) => resolveTeamByQuery(val)} />
-            </div>
-          )}
         </div>
 
-        {/* Matched Team Roster + Gender Check + Present Button */}
-        {matchedTeam && matchedRoster && (
-          <div className="p-4 rounded-card border-2 border-accent bg-accent/5 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <p className="text-lg font-bold">
-                  Team #{matchedTeam.number} · {matchedTeam.church}
-                </p>
-                <p className="text-xs text-muted">
-                  Route {String.fromCharCode(65 + (((matchedTeam.route % 5) + 5) % 5))} · Token {matchedTeam.token}
-                </p>
-              </div>
-              <span
-                className={
-                  "px-2.5 py-1 rounded-full text-xs font-bold inline-flex items-center gap-1 " +
-                  (matchedRoster.hasAtLeastOneFemale
-                    ? "bg-success/15 text-success"
-                    : "bg-warning/15 text-warning")
-                }
-              >
-                {matchedRoster.hasAtLeastOneFemale ? (
-                  <>
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>≥1 Female ✓</span>
-                  </>
-                ) : (
-                  <>
-                    <AlertTriangle className="w-3.5 h-3.5" />
-                    <span>Check Gender Rule</span>
-                  </>
-                )}
-              </span>
-            </div>
-
-            <div className="text-sm bg-surface border border-border rounded-card p-2.5 space-y-1">
-              {(matchedTeam.roster ?? []).length > 0 ? (
-                (matchedTeam.roster ?? []).map((m, idx) => (
-                  <p key={idx} className="flex justify-between">
-                    <span>{idx + 1}. {m.name || "(unnamed)"}</span>
-                    <span className="text-xs uppercase text-muted">{m.gender}</span>
-                  </p>
-                ))
-              ) : (
-                <p className="text-xs text-muted">No roster names entered yet (editable in Teams tab).</p>
-              )}
-            </div>
-
-            <button
-              type="button"
-              onClick={() => void handleMarkPresent(matchedTeam)}
-              className="w-full h-12 rounded-card bg-success text-white text-base font-bold inline-flex items-center justify-center gap-2"
-            >
-              <CheckCircle2 className="w-5 h-5" />
-              <span>Present · வருகை உறுதி</span>
-            </button>
+        {cameraOn && (
+          <div className="rounded-[24px] overflow-hidden border border-[var(--rim-subtle)] max-h-56">
+            <QrScanner onScan={(val: string) => resolveTeamByQuery(val)} />
           </div>
         )}
 
-        {feedback && <p className="text-sm font-semibold text-accent">{feedback}</p>}
+        {matchedTeam && matchedRoster && (
+          <GlassCard padding="md" className="border-[var(--accent)] space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-lg font-extrabold text-[var(--text)]">
+                  Team #{matchedTeam.number} · {matchedTeam.church}
+                </p>
+                <p className="text-xs text-[var(--text-muted)]">
+                  Route {String.fromCharCode(65 + (((matchedTeam.route % 5) + 5) % 5))} · Token{" "}
+                  {matchedTeam.token}
+                </p>
+              </div>
+              <StatusPill
+                tone={matchedRoster.hasAtLeastOneFemale ? "success" : "warning"}
+                icon={
+                  matchedRoster.hasAtLeastOneFemale ? (
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                  ) : (
+                    <AlertTriangle className="w-3.5 h-3.5" />
+                  )
+                }
+              >
+                {matchedRoster.hasAtLeastOneFemale ? "≥1 Female ✓" : "Check Gender Rule"}
+              </StatusPill>
+            </div>
 
-        {/* Walk-In Quick Add (Route Auto-Balanced) & Bind Spare QR */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-border text-xs">
-          <div className="bg-bg border border-border rounded-card p-3 space-y-2">
-            <p className="font-bold inline-flex items-center gap-1">
-              <Plus className="w-3.5 h-3.5 text-accent" />
-              <span>Walk-In Quick Add (Auto-Balanced Route)</span>
+            <div className="text-sm rounded-2xl bg-[var(--surface-strong)] border border-[var(--rim-subtle)] p-3 space-y-1">
+              {(matchedTeam.roster ?? []).length > 0 ? (
+                (matchedTeam.roster ?? []).map((m, idx) => (
+                  <p key={idx} className="flex justify-between">
+                    <span>
+                      {idx + 1}. {m.name || "(unnamed)"}
+                    </span>
+                    <span className="text-xs uppercase text-[var(--text-muted)]">{m.gender}</span>
+                  </p>
+                ))
+              ) : (
+                <p className="text-xs text-[var(--text-muted)]">
+                  No roster names entered yet (editable in Teams tab).
+                </p>
+              )}
+            </div>
+
+            <GlassButton
+              variant="primary"
+              size="lg"
+              fullWidth
+              leftIcon={<CheckCircle2 className="w-5 h-5" />}
+              onClick={() => void handleMarkPresent(matchedTeam)}
+            >
+              Present · வருகை உறுதி
+            </GlassButton>
+          </GlassCard>
+        )}
+
+        {feedback && <p className="text-sm font-bold text-[var(--accent)] px-1">{feedback}</p>}
+
+        {/* Walk-in Quick Add & Bind Spare QR */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-[var(--rim-subtle)]">
+          <GlassCard padding="sm" className="space-y-2.5">
+            <p className="text-xs font-extrabold inline-flex items-center gap-1.5 text-[var(--text)]">
+              <Plus className="w-3.5 h-3.5 text-[var(--accent)]" />
+              <span>Walk-In Quick Add</span>
             </p>
-            <input
-              type="text"
+            <GlassInput
               value={walkInChurch}
               onChange={(e) => setWalkInChurch(e.target.value)}
               placeholder="Church name"
-              className="w-full h-9 px-2.5 rounded-card border border-border bg-surface"
             />
-            <input
-              type="text"
+            <GlassInput
               value={walkInName}
               onChange={(e) => setWalkInName(e.target.value)}
               placeholder="Team name (optional)"
-              className="w-full h-9 px-2.5 rounded-card border border-border bg-surface"
             />
-            <button
-              type="button"
+            <GlassButton
+              variant="primary"
+              fullWidth
               disabled={!walkInChurch.trim()}
               onClick={() => void handleQuickAddWalkIn()}
-              className="w-full h-9 rounded-card bg-accent text-white font-semibold disabled:opacity-40"
             >
               Quick Add &amp; Check In
-            </button>
-          </div>
+            </GlassButton>
+          </GlassCard>
 
-          <div className="bg-bg border border-border rounded-card p-3 space-y-2">
-            <p className="font-bold inline-flex items-center gap-1">
-              <QrCode className="w-3.5 h-3.5 text-accent" />
-              <span>Bind Spare QR Card (SPARE-01..03)</span>
+          <GlassCard padding="sm" className="space-y-2.5">
+            <p className="text-xs font-extrabold inline-flex items-center gap-1.5 text-[var(--text)]">
+              <QrCode className="w-3.5 h-3.5 text-[var(--accent)]" />
+              <span>Bind Spare QR (SPARE-01..03)</span>
             </p>
-            <select
-              value={spareTeamId}
-              onChange={(e) => setSpareTeamId(e.target.value)}
-              className="w-full h-9 px-2.5 rounded-card border border-border bg-surface"
-            >
+            <Select value={spareTeamId} onChange={(e) => setSpareTeamId(e.target.value)}>
               <option value="">Select team...</option>
               {teams.map((tm) => (
                 <option key={tm.id} value={tm.id}>
                   Team #{tm.number} · {tm.church}
                 </option>
               ))}
-            </select>
-            <select
-              value={spareToken}
-              onChange={(e) => setSpareToken(e.target.value)}
-              className="w-full h-9 px-2.5 rounded-card border border-border bg-surface font-mono"
-            >
+            </Select>
+            <Select value={spareToken} onChange={(e) => setSpareToken(e.target.value)}>
               {SPARE_QR_TOKENS.map((tok) => (
                 <option key={tok} value={tok}>
                   {tok}
                 </option>
               ))}
-            </select>
-            <button
-              type="button"
+            </Select>
+            <GlassButton
+              variant="secondary"
+              fullWidth
               disabled={!spareTeamId}
               onClick={() => void handleBindSpareQr()}
-              className="w-full h-9 rounded-card border border-accent bg-accent/10 text-accent font-semibold disabled:opacity-40"
             >
               Bind Spare QR
-            </button>
-          </div>
+            </GlassButton>
+          </GlassCard>
         </div>
 
         {/* No-Show List */}
         {stats.noShowCandidates.length > 0 && (
-          <div className="pt-2 border-t border-border space-y-2">
-            <p className="text-xs font-bold text-muted">
+          <div className="pt-2 border-t border-[var(--rim-subtle)] space-y-2">
+            <p className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
               Not Yet Arrived / No-Show ({stats.noShowCandidates.length})
             </p>
-            <div className="divide-y divide-border bg-bg border border-border rounded-card text-xs max-h-40 overflow-y-auto">
+            <div className="divide-y divide-[var(--rim-subtle)] rounded-2xl border border-[var(--rim-subtle)] bg-[var(--surface)] text-xs max-h-44 overflow-y-auto">
               {stats.noShowCandidates.map((tm) => (
-                <div key={tm.id} className="px-3 py-2 flex items-center justify-between gap-2">
-                  <span>
-                    <strong>#{tm.number}</strong> · {tm.church}{" "}
-                    {tm.status === "no_show" && <span className="text-danger font-bold">(NO-SHOW)</span>}
+                <div key={tm.id} className="px-3.5 py-2.5 flex items-center justify-between gap-2">
+                  <span className="font-semibold text-[var(--text)]">
+                    #{tm.number} · {tm.church}{" "}
+                    {tm.status === "no_show" && (
+                      <span className="text-[var(--danger)] font-bold">(NO-SHOW)</span>
+                    )}
                   </span>
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => void handleMarkPresent(tm)}
-                      className="h-7 px-2 rounded bg-success text-white font-semibold"
+                      className="min-h-[36px] px-3 rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] font-bold"
                     >
                       Present
                     </button>
@@ -339,7 +299,7 @@ export function HubCheckInModal({
                       <button
                         type="button"
                         onClick={() => void handleMarkNoShow(tm)}
-                        className="h-7 px-2 rounded border border-danger/50 text-danger font-semibold"
+                        className="min-h-[36px] px-3 rounded-full border border-[var(--danger)] text-[var(--danger)] font-bold"
                       >
                         No-show
                       </button>
@@ -351,6 +311,6 @@ export function HubCheckInModal({
           </div>
         )}
       </div>
-    </div>
+    </BottomSheet>
   );
 }

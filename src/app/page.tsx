@@ -19,7 +19,7 @@ export default function HomeRedirectPage() {
 
   return (
     <main className="min-h-[100dvh] flex items-center justify-center p-4">
-      <p className="text-sm text-muted">{t("common.loading")}</p>
+      <p className="text-sm text-[var(--text-muted)]">{t("common.loading")}</p>
     </main>
   );
 }

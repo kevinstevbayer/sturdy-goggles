@@ -80,18 +80,18 @@ export function HubRolesTab({ session }: { session: RoleSession }) {
     <div className="p-4 lg:p-6 space-y-4">
       <h1 className="text-lg font-semibold">{t("hub.tab_roles")}</h1>
         <div className="flex items-center gap-2">
-          {lockoutMsg && <span className="text-xs text-success font-medium">{lockoutMsg}</span>}
+          {lockoutMsg && <span className="text-xs text-[var(--success)] font-medium">{lockoutMsg}</span>}
           <button
             type="button"
             onClick={() => void handleClearPinLockouts("all")}
-            className="h-9 px-3 rounded-card border border-warning/60 bg-warning/10 text-warning text-xs font-semibold"
+            className="h-9 px-3 rounded-[24px] border border-[var(--warning)]/60 bg-[var(--warning-soft)] text-[var(--warning)] text-xs font-semibold"
           >
             Clear PIN Lockouts · PIN தடை நீக்கு
           </button>
         </div>
 
       {roles.length === 0 ? (
-        <p className="text-sm text-muted bg-surface border border-border rounded-card p-6 text-center">
+        <p className="text-sm text-[var(--text-muted)] glass-card p-6 text-center">
           No role credentials loaded. Ensure auth-session Edge Function is deployed and refresh.
         </p>
       ) : (
@@ -99,11 +99,11 @@ export function HubRolesTab({ session }: { session: RoleSession }) {
           {roles.map((rc) => {
             const link = origin + "/r/" + rc.secret_token;
             return (
-              <div key={rc.role} className="bg-surface border border-border rounded-card p-4 shadow-soft space-y-3">
+              <div key={rc.role} className="glass-card p-4  space-y-3">
                 <div className="flex items-center justify-between">
                   <div>
                     <h2 className="text-base font-semibold uppercase">{rc.role.replace("_", " ")}</h2>
-                    <p className="text-sm font-mono font-bold text-accent tabular-nums">PIN: {rc.pin_code}</p>
+                    <p className="text-sm font-mono font-bold text-[var(--accent)] tabular-nums">PIN: {rc.pin_code}</p>
                   </div>
                   <QrCodeSvg value={link} size={84} />
                 </div>
@@ -112,7 +112,7 @@ export function HubRolesTab({ session }: { session: RoleSession }) {
                   <button
                     type="button"
                     onClick={() => void navigator.clipboard?.writeText(link)}
-                    className="h-9 px-3 rounded-card border border-border text-xs font-medium inline-flex items-center gap-1"
+                    className="h-9 px-3 rounded-[24px] border border-[var(--rim-subtle)] text-xs font-medium inline-flex items-center gap-1"
                   >
                     <Copy className="w-3.5 h-3.5" />
                     <span>{t("hub.copy_link")}</span>
@@ -120,7 +120,7 @@ export function HubRolesTab({ session }: { session: RoleSession }) {
                   <button
                     type="button"
                     onClick={() => void handleCreateTakeover(rc.role)}
-                    className="h-9 px-3 rounded-card border border-border text-xs font-medium inline-flex items-center gap-1"
+                    className="h-9 px-3 rounded-[24px] border border-[var(--rim-subtle)] text-xs font-medium inline-flex items-center gap-1"
                   >
                     <QrCode className="w-3.5 h-3.5" />
                     <span>{t("hub.takeover_qr")}</span>
@@ -128,7 +128,7 @@ export function HubRolesTab({ session }: { session: RoleSession }) {
                   <button
                     type="button"
                     onClick={() => setConfirmRegenRole(rc.role)}
-                    className="h-9 px-3 rounded-card border border-danger/40 text-danger text-xs font-medium inline-flex items-center gap-1"
+                    className="h-9 px-3 rounded-[24px] border border-[var(--danger)]/40 text-[var(--danger)] text-xs font-medium inline-flex items-center gap-1"
                   >
                     <RefreshCw className="w-3.5 h-3.5" />
                     <span>{t("hub.regenerate")}</span>
@@ -147,19 +147,19 @@ export function HubRolesTab({ session }: { session: RoleSession }) {
           aria-modal="true"
           className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50"
         >
-          <div className="bg-surface border border-border rounded-card p-5 shadow-soft max-w-sm w-full space-y-4">
+          <div className="glass-card p-5  max-w-sm w-full space-y-4">
             <div className="flex items-start gap-2.5">
-              <AlertTriangle className="w-5 h-5 text-danger shrink-0 mt-0.5" />
+              <AlertTriangle className="w-5 h-5 text-[var(--danger)] shrink-0 mt-0.5" />
               <div className="space-y-1">
                 <h2 className="text-base font-semibold">
                   Regenerate {confirmRegenRole.replace("_", " ").toUpperCase()}?
                 </h2>
-                <p className="text-sm text-muted">
+                <p className="text-sm text-[var(--text-muted)]">
                   This creates a new PIN and secret link, and immediately signs out the currently
                   active device for this role.
                 </p>
                 {confirmRegenRole === "hub" && (
-                  <p className="text-xs font-semibold text-danger pt-1">
+                  <p className="text-xs font-semibold text-[var(--danger)] pt-1">
                     Warning: Regenerating HUB will sign out this Hub session. Copy the new PIN before
                     reloading.
                   </p>
@@ -171,7 +171,7 @@ export function HubRolesTab({ session }: { session: RoleSession }) {
                 type="button"
                 disabled={regenBusy}
                 onClick={() => setConfirmRegenRole(null)}
-                className="h-10 px-4 rounded-card border border-border text-sm font-medium"
+                className="h-10 px-4 rounded-[24px] border border-[var(--rim-subtle)] text-sm font-medium"
               >
                 {t("common.cancel")}
               </button>
@@ -179,7 +179,7 @@ export function HubRolesTab({ session }: { session: RoleSession }) {
                 type="button"
                 disabled={regenBusy}
                 onClick={() => void executeRegenerate()}
-                className="h-10 px-4 rounded-card bg-danger text-white text-sm font-semibold disabled:opacity-50"
+                className="h-10 px-4 rounded-[24px] bg-[var(--danger)] text-white text-sm font-semibold disabled:opacity-50"
               >
                 {t("hub.regenerate")}
               </button>
@@ -194,7 +194,7 @@ export function HubRolesTab({ session }: { session: RoleSession }) {
           aria-modal="true"
           className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50"
         >
-          <div className="bg-surface border border-border rounded-card p-5 shadow-soft max-w-xs w-full text-center space-y-3">
+          <div className="glass-card p-5  max-w-xs w-full text-center space-y-3">
             <h2 className="text-base font-semibold uppercase">
               {takeoverInfo.role.replace("_", " ")} · 2 min
             </h2>
@@ -204,7 +204,7 @@ export function HubRolesTab({ session }: { session: RoleSession }) {
             <button
               type="button"
               onClick={() => setTakeoverInfo(null)}
-              className="w-full h-11 rounded-card bg-accent text-white text-sm font-semibold"
+              className="w-full h-11 rounded-[24px] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] text-sm font-semibold"
             >
               {t("common.close")}
             </button>

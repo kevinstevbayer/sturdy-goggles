@@ -1,7 +1,25 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, CheckCircle2, Download, FileJson, Lock, ShieldAlert, Trash2, Unlock, Upload } from "lucide-react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Download,
+  FileJson,
+  Lock,
+  ShieldAlert,
+  Trash2,
+  Unlock,
+  Upload
+} from "lucide-react";
+import {
+  ConfirmDialog,
+  EmptyState,
+  GlassButton,
+  GlassCard,
+  GlassInput,
+  StatusPill
+} from "@/components/glass";
 import { buildLeaderboardCsv } from "@/lib/export/csv";
 import { evaluateFinalizeChecklist } from "@/lib/finalize/checklist";
 import { t } from "@/lib/i18n";
@@ -68,6 +86,8 @@ export function HubExportTab({
   const [reopenReason, setReopenReason] = useState("");
   const [panicJsonInput, setPanicJsonInput] = useState("");
   const [panicImportStatus, setPanicImportStatus] = useState<string | null>(null);
+  const [confirmPurgeOpen, setConfirmPurgeOpen] = useState(false);
+  const [confirmReopenOpen, setConfirmReopenOpen] = useState(false);
 
   async function loadSnapshotsAndQuarantine() {
     const supabase = getSupabaseClient(session);
@@ -117,7 +137,7 @@ export function HubExportTab({
     setStatusMsg(null);
     setErrorMsg(null);
     if (checklist.hasHardBlock) {
-      setErrorMsg("Cannot finalize while devices report pending outboxes in the last 10 minutes.");
+      setErrorMsg("Cannot finalize while devices report pending outboxes or unaccounted teams.");
       return;
     }
 
@@ -179,6 +199,7 @@ export function HubExportTab({
     if (!error) {
       setStatusMsg("Results reopened for edits");
       setReopenReason("");
+      setConfirmReopenOpen(false);
       await loadSnapshotsAndQuarantine();
       await onRefresh();
     }
@@ -233,306 +254,337 @@ export function HubExportTab({
     if (!error) {
       setStatusMsg("Deleted " + String(data ?? 0) + " practice rows");
       setPurgeReason("");
+      setConfirmPurgeOpen(false);
       await onRefresh();
     }
   }
 
   return (
-    <div className="p-4 lg:p-6 space-y-6 max-w-2xl">
-      <div className="flex items-center justify-between">
-        <h1 className="text-lg font-semibold">{t("hub.tab_export")}</h1>
+    <div className="p-4 lg:p-6 space-y-5 max-w-2xl glass-page-enter">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-[28px] leading-tight font-extrabold tracking-tight text-[var(--text)]">
+          {t("hub.tab_export")}
+        </h2>
         {lastBackupAt && (
-          <span className="text-xs text-muted tabular-nums">
-            Local auto-backup: {new Date(lastBackupAt).toLocaleTimeString()}
-          </span>
+          <StatusPill tone="neutral">
+            Auto-backup {new Date(lastBackupAt).toLocaleTimeString()}
+          </StatusPill>
         )}
       </div>
 
       {/* Finalize Checklist & Lock */}
-      <div className="bg-surface border border-border rounded-card p-5 shadow-soft space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold">Finalize Checklist</h2>
-          <span
-            className={
-              "px-2.5 py-0.5 rounded-full text-xs font-semibold inline-flex items-center gap-1 " +
-              (isLocked ? "bg-success/15 text-success" : "bg-bg border border-border text-muted")
-            }
+      <GlassCard padding="lg" className="space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-base font-extrabold text-[var(--text)]">Finalize Checklist</h3>
+          <StatusPill
+            tone={isLocked ? "success" : "neutral"}
+            icon={isLocked ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
           >
-            {isLocked ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
             {isLocked ? "LOCKED" : "OPEN"}
-          </span>
+          </StatusPill>
         </div>
 
         {checklist.blockers.length > 0 && !isLocked && (
-          <div className="space-y-2">
+          <div className="space-y-2.5">
             {checklist.blockers.map((b) => (
               <div
                 key={b.code}
                 className={
-                  "p-3 rounded-card border text-xs flex items-start gap-2 " +
+                  "p-3.5 rounded-2xl border text-xs flex items-start gap-2.5 " +
                   (b.hardBlock
-                    ? "border-danger/50 bg-danger/10 text-danger"
-                    : "border-warning/40 bg-warning/10 text-warning")
+                    ? "border-[var(--danger)]/50 bg-[var(--danger-soft)] text-[var(--danger)]"
+                    : "border-[var(--warning)]/45 bg-[var(--warning-soft)] text-[var(--warning)]")
                 }
               >
                 <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
                 <div>
-                  <p className="font-semibold">{b.label}</p>
-                  <p>{b.detail}</p>
+                  <p className="font-bold">{b.label}</p>
+                  <p className="mt-0.5">{b.detail}</p>
                 </div>
               </div>
             ))}
             {!checklist.hasHardBlock && (
-              <div className="flex gap-2 pt-1">
-                <input
-                  type="text"
-                  value={overrideReason}
-                  onChange={(e) => setOverrideReason(e.target.value)}
-                  placeholder="Override reason to finalize anyway"
-                  className="flex-1 h-10 px-3 rounded-card border border-border bg-bg text-xs"
-                />
-                <button
-                  type="button"
+              <div className="flex flex-col sm:flex-row gap-2 pt-1">
+                <div className="flex-1">
+                  <GlassInput
+                    value={overrideReason}
+                    onChange={(e) => setOverrideReason(e.target.value)}
+                    placeholder="Override reason to finalize anyway"
+                    aria-label="Override reason"
+                  />
+                </div>
+                <GlassButton
+                  variant="secondary"
                   disabled={!overrideReason.trim()}
                   onClick={() => void handleFinalize(true)}
-                  className="h-10 px-3.5 rounded-card bg-warning text-white text-xs font-semibold disabled:opacity-40"
                 >
                   Override &amp; Finalize
-                </button>
+                </GlassButton>
               </div>
             )}
           </div>
         )}
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
           {!isLocked && (
-            <button
-              type="button"
+            <GlassButton
+              variant="primary"
               disabled={!checklist.canFinalize}
+              leftIcon={<CheckCircle2 className="w-4 h-4" />}
               onClick={() => void handleFinalize(false)}
-              className="h-11 px-4 rounded-card bg-accent text-white text-sm font-semibold inline-flex items-center gap-2 disabled:opacity-40"
             >
-              <CheckCircle2 className="w-4 h-4" />
-              <span>{t("hub.finalize_now")}</span>
-            </button>
+              {t("hub.finalize_now")}
+            </GlassButton>
           )}
-          <button
-            type="button"
+          <GlassButton
+            variant="secondary"
+            leftIcon={<Download className="w-4 h-4" />}
             onClick={handleDownloadCsv}
-            className="h-11 px-4 rounded-card border border-border bg-bg text-sm font-semibold inline-flex items-center gap-2"
           >
-            <Download className="w-4 h-4" />
-            <span>{t("hub.download_csv")}</span>
-          </button>
-          <button
-            type="button"
+            {t("hub.download_csv")}
+          </GlassButton>
+          <GlassButton
+            variant="secondary"
+            leftIcon={<FileJson className="w-4 h-4" />}
             onClick={handleDownloadJsonBackup}
-            className="h-11 px-4 rounded-card border border-border bg-bg text-sm font-semibold inline-flex items-center gap-2"
           >
-            <FileJson className="w-4 h-4" />
-            <span>Export all JSON</span>
-          </button>
+            Export JSON
+          </GlassButton>
         </div>
 
         {isLocked && (
-          <div className="pt-3 border-t border-border flex gap-2">
-            <input
-              type="text"
-              value={reopenReason}
-              onChange={(e) => setReopenReason(e.target.value)}
-              placeholder="Reason to reopen locked results"
-              className="flex-1 h-10 px-3 rounded-card border border-border bg-bg text-xs"
-            />
-            <button
-              type="button"
+          <div className="pt-3 border-t border-[var(--rim-subtle)] flex flex-col sm:flex-row gap-2">
+            <div className="flex-1">
+              <GlassInput
+                value={reopenReason}
+                onChange={(e) => setReopenReason(e.target.value)}
+                placeholder="Reason to reopen locked results"
+                aria-label="Reopen reason"
+              />
+            </div>
+            <GlassButton
+              variant="danger"
               disabled={!reopenReason.trim()}
-              onClick={() => void handleReopenResults()}
-              className="h-10 px-3.5 rounded-card border border-danger text-danger text-xs font-semibold disabled:opacity-40"
+              onClick={() => setConfirmReopenOpen(true)}
             >
               Reopen results
-            </button>
+            </GlassButton>
           </div>
         )}
 
-        {statusMsg && <p className="text-sm font-medium text-success">{statusMsg}</p>}
-        {errorMsg && <p className="text-sm font-medium text-danger">{errorMsg}</p>}
-      </div>
+        {statusMsg && <p className="text-sm font-bold text-[var(--success)]">{statusMsg}</p>}
+        {errorMsg && <p className="text-sm font-bold text-[var(--danger)]">{errorMsg}</p>}
+      </GlassCard>
 
-      {/* 2.5 End-of-Event Head-Count Screen */}
-      <div className="bg-surface border border-border rounded-card p-5 shadow-soft space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold">End-of-Event Head-Count</h2>
-          <span
-            className={
-              "px-2.5 py-0.5 rounded-full text-xs font-semibold " +
-              (checklist.headCount.allAccounted
-                ? "bg-success/15 text-success"
-                : "bg-danger/15 text-danger")
-            }
-          >
-            {checklist.headCount.allAccounted
-              ? "All Accounted ✓"
-              : checklist.headCount.unaccountedTeams.length + " Unaccounted"}
-          </span>
-        </div>
-        <div className="grid grid-cols-4 gap-2 text-center text-xs bg-bg p-2.5 rounded-card tabular-nums">
-          <div>
-            <p className="text-muted">Finished</p>
-            <p className="text-base font-bold text-success">{checklist.headCount.finishedTeams.length}</p>
+      {/* End-of-Event Head-Count */}
+      {checklist.headCount && (
+        <GlassCard padding="lg" className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-base font-extrabold text-[var(--text)]">End-of-Event Head-Count</h3>
+            <StatusPill tone={checklist.headCount.allAccounted ? "success" : "danger"}>
+              {checklist.headCount.allAccounted
+                ? "All Accounted ✓"
+                : checklist.headCount.unaccountedTeams.length + " Unaccounted"}
+            </StatusPill>
           </div>
-          <div>
-            <p className="text-muted">Withdrawn</p>
-            <p className="text-base font-bold text-warning">{checklist.headCount.withdrawnTeams.length}</p>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs tabular-nums">
+            <div className="rounded-2xl bg-[var(--surface-strong)] border border-[var(--rim-subtle)] p-3">
+              <p className="text-[var(--text-muted)] font-semibold">Finished</p>
+              <p className="text-xl font-extrabold text-[var(--success)] mt-0.5">
+                {checklist.headCount.finishedTeams.length}
+              </p>
+            </div>
+            <div className="rounded-2xl bg-[var(--surface-strong)] border border-[var(--rim-subtle)] p-3">
+              <p className="text-[var(--text-muted)] font-semibold">Withdrawn</p>
+              <p className="text-xl font-extrabold text-[var(--warning)] mt-0.5">
+                {checklist.headCount.withdrawnTeams.length}
+              </p>
+            </div>
+            <div className="rounded-2xl bg-[var(--surface-strong)] border border-[var(--rim-subtle)] p-3">
+              <p className="text-[var(--text-muted)] font-semibold">DQ</p>
+              <p className="text-xl font-extrabold text-[var(--danger)] mt-0.5">
+                {checklist.headCount.dqTeams.length}
+              </p>
+            </div>
+            <div className="rounded-2xl bg-[var(--surface-strong)] border border-[var(--rim-subtle)] p-3">
+              <p className="text-[var(--text-muted)] font-semibold">No-Show</p>
+              <p className="text-xl font-extrabold text-[var(--text-muted)] mt-0.5">
+                {checklist.headCount.noShowTeams.length}
+              </p>
+            </div>
           </div>
-          <div>
-            <p className="text-muted">DQ</p>
-            <p className="text-base font-bold text-danger">{checklist.headCount.dqTeams.length}</p>
-          </div>
-          <div>
-            <p className="text-muted">No-Show</p>
-            <p className="text-base font-bold text-muted">{checklist.headCount.noShowTeams.length}</p>
-          </div>
-        </div>
-        {checklist.headCount.unaccountedTeams.length > 0 && (
-          <div className="divide-y divide-border border border-danger/40 rounded-card bg-bg text-xs">
-            {checklist.headCount.unaccountedTeams.map((tm) => (
-              <div key={tm.id} className="p-2.5 flex flex-wrap items-center justify-between gap-2">
-                <span className="font-semibold">
-                  Team #{tm.number} · {tm.church}
-                </span>
-                <div className="flex items-center gap-1.5">
-                  {(["withdrawn", "dq", "no_show"] as const).map((st) => (
-                    <button
-                      key={st}
-                      type="button"
-                      onClick={async () => {
-                        const supabase = getSupabaseClient(session);
-                        await supabase.rpc("hub_set_team_status", {
-                          p_team_id: tm.id,
-                          p_status: st,
-                          p_reason: "end_of_event_headcount_" + st
-                        });
-                        await onRefresh();
-                      }}
-                      className="h-7 px-2 rounded border border-border bg-surface uppercase font-semibold hover:border-danger hover:text-danger"
-                    >
-                      {st.replace("_", " ")}
-                    </button>
-                  ))}
+          {checklist.headCount.unaccountedTeams.length > 0 && (
+            <div className="divide-y divide-[var(--rim-subtle)] border border-[var(--danger)]/40 rounded-2xl bg-[var(--surface-strong)] text-xs">
+              {checklist.headCount.unaccountedTeams.map((tm) => (
+                <div key={tm.id} className="p-3 flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-bold text-[var(--text)]">
+                    Team #{tm.number} · {tm.church}
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    {(["withdrawn", "dq", "no_show"] as const).map((st) => (
+                      <button
+                        key={st}
+                        type="button"
+                        onClick={async () => {
+                          const supabase = getSupabaseClient(session);
+                          await supabase.rpc("hub_set_team_status", {
+                            p_team_id: tm.id,
+                            p_status: st,
+                            p_reason: "end_of_event_headcount_" + st
+                          });
+                          await onRefresh();
+                        }}
+                        className="min-h-[36px] px-3 rounded-full border border-[var(--rim-subtle)] bg-[var(--surface)] uppercase font-bold text-[var(--text)] hover:border-[var(--danger)] hover:text-[var(--danger)]"
+                      >
+                        {st.replace("_", " ")}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+              ))}
+            </div>
+          )}
+        </GlassCard>
+      )}
 
-      {/* 1.3 Panic Import Attempts JSON (from offline Host device) */}
-      <div className="bg-surface border border-border rounded-card p-5 shadow-soft space-y-3">
+      {/* Panic Import Attempts JSON */}
+      <GlassCard padding="lg" className="space-y-3">
         <div className="flex items-center gap-2">
-          <Upload className="w-4 h-4 text-accent" />
-          <h2 className="text-sm font-semibold">Import Attempts JSON (Panic Rescue)</h2>
+          <Upload className="w-4 h-4 text-[var(--accent)]" />
+          <h3 className="text-base font-extrabold text-[var(--text)]">
+            Import Attempts JSON (Panic Rescue)
+          </h3>
         </div>
         <textarea
           rows={3}
           value={panicJsonInput}
           onChange={(e) => setPanicJsonInput(e.target.value)}
           placeholder="Paste JSON exported from a Host device's Outbox..."
-          className="w-full p-2.5 rounded-card border border-border bg-bg text-xs font-mono"
+          className="w-full p-3.5 rounded-2xl border border-[var(--rim-subtle)] bg-[var(--surface-strong)] text-xs font-mono text-[var(--text)] focus:outline-none focus:border-[var(--accent)]"
         />
         {panicPreview && (
-          <div className="p-3 rounded-card border border-border bg-bg text-xs space-y-1.5">
+          <div className="p-3.5 rounded-2xl border border-[var(--rim-subtle)] bg-[var(--surface-strong)] text-xs space-y-2">
             {!panicPreview.valid ? (
-              <p className="text-danger font-semibold">{panicPreview.error}</p>
+              <p className="text-[var(--danger)] font-bold">{panicPreview.error}</p>
             ) : (
               <>
-                <p className="font-semibold">
+                <p className="font-bold text-[var(--text)]">
                   Preview ({panicPreview.sourceRole}):{" "}
-                  <span className="text-success">{panicPreview.newAttempts.length} new</span> ·{" "}
-                  <span className="text-muted">{panicPreview.duplicateAttemptIds.length} already in DB</span>
+                  <span className="text-[var(--success)]">{panicPreview.newAttempts.length} new</span> ·{" "}
+                  <span className="text-[var(--text-muted)]">{panicPreview.duplicateAttemptIds.length} already in DB</span>
                   {panicPreview.invalidRowCount > 0 && (
-                    <span className="text-danger"> · {panicPreview.invalidRowCount} invalid</span>
+                    <span className="text-[var(--danger)]"> · {panicPreview.invalidRowCount} invalid</span>
                   )}
                 </p>
                 {panicPreview.newAttempts.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => void handleCommitPanicImport()}
-                    className="h-9 px-3.5 rounded-card bg-accent text-white font-semibold"
-                  >
+                  <GlassButton variant="primary" onClick={() => void handleCommitPanicImport()}>
                     Commit {panicPreview.newAttempts.length} Attempt(s)
-                  </button>
+                  </GlassButton>
                 )}
               </>
             )}
           </div>
         )}
-        {panicImportStatus && <p className="text-xs font-semibold text-success">{panicImportStatus}</p>}
-      </div>
+        {panicImportStatus && (
+          <p className="text-xs font-bold text-[var(--success)]">{panicImportStatus}</p>
+        )}
+      </GlassCard>
 
-      {/* 1.4 Quarantined Post-Lock Writes */}
+      {/* Quarantined Late Writes */}
       {quarantined.length > 0 && (
-        <div className="bg-surface border border-danger/50 rounded-card p-5 shadow-soft space-y-2">
-          <div className="flex items-center gap-2 text-danger">
+        <GlassCard padding="lg" error className="space-y-2.5 bg-[var(--danger-soft)]">
+          <div className="flex items-center gap-2 text-[var(--danger)]">
             <ShieldAlert className="w-4 h-4" />
-            <h2 className="text-sm font-semibold">Quarantined Late Writes ({quarantined.length})</h2>
+            <h3 className="text-sm font-extrabold">
+              Quarantined Late Writes ({quarantined.length})
+            </h3>
           </div>
-          <div className="divide-y divide-border text-xs">
+          <div className="divide-y divide-[var(--rim-subtle)] text-xs">
             {quarantined.map((q) => (
               <div key={q.id} className="py-2 flex items-center justify-between gap-2">
                 <span>
                   <strong>{q.source_role}</strong> · S{q.station_id ?? "?"} · {q.reason}
                 </span>
-                <span className="text-muted tabular-nums">{new Date(q.received_at).toLocaleTimeString()}</span>
+                <span className="text-[var(--text-muted)] tabular-nums">
+                  {new Date(q.received_at).toLocaleTimeString()}
+                </span>
               </div>
             ))}
           </div>
-        </div>
+        </GlassCard>
       )}
 
-      {/* Practice bulk delete */}
-      <div className="bg-surface border border-border rounded-card p-5 shadow-soft space-y-3">
-        <h2 className="text-sm font-semibold">{t("hub.purge_practice")}</h2>
-        <div className="flex gap-2">
-          <input
-            type="text"
-            value={purgeReason}
-            onChange={(e) => setPurgeReason(e.target.value)}
-            placeholder={t("hub.reason_required")}
-            className="flex-1 h-11 px-3 rounded-card border border-border bg-bg text-sm"
-          />
-          <button
-            type="button"
+      {/* Practice Bulk Delete */}
+      <GlassCard padding="lg" className="space-y-3">
+        <h3 className="text-base font-extrabold text-[var(--text)]">{t("hub.purge_practice")}</h3>
+        <div className="flex flex-col sm:flex-row gap-2.5">
+          <div className="flex-1">
+            <GlassInput
+              value={purgeReason}
+              onChange={(e) => setPurgeReason(e.target.value)}
+              placeholder={t("hub.reason_required")}
+              aria-label="Purge practice reason"
+            />
+          </div>
+          <GlassButton
+            variant="danger"
             disabled={!purgeReason.trim()}
-            onClick={() => void handlePurgePractice()}
-            className="h-11 px-4 rounded-card bg-danger text-white text-sm font-semibold inline-flex items-center gap-1.5 disabled:opacity-40"
+            leftIcon={<Trash2 className="w-4 h-4" />}
+            onClick={() => setConfirmPurgeOpen(true)}
           >
-            <Trash2 className="w-4 h-4" />
-            <span>{t("hub.purge_practice")}</span>
-          </button>
+            {t("hub.purge_practice")}
+          </GlassButton>
         </div>
-      </div>
+      </GlassCard>
 
       {/* Final Snapshots */}
-      <div className="space-y-2">
-        <h2 className="text-sm font-semibold text-muted">Final snapshots</h2>
+      <div className="space-y-2.5">
+        <h3 className="text-xs font-extrabold uppercase tracking-wider text-[var(--text-muted)] px-1">
+          Final Snapshots
+        </h3>
         {snapshots.length === 0 ? (
-          <p className="text-sm text-muted bg-surface border border-border rounded-card p-4">
-            {t("hub.empty_snapshots")}
-          </p>
+          <EmptyState
+            icon={<FileJson className="w-5 h-5" />}
+            title="No final snapshots yet"
+            description={t("hub.empty_snapshots")}
+          />
         ) : (
-          <div className="bg-surface border border-border rounded-card divide-y divide-border text-sm">
+          <GlassCard padding="none" className="divide-y divide-[var(--rim-subtle)] text-sm">
             {snapshots.map((sn) => (
-              <div key={sn.id} className="p-3 flex items-center justify-between tabular-nums">
-                <span>
-                  v{sn.version ?? 1} · N = <strong>{sn.n_final}</strong> · {sn.variant_ranking_mode.toUpperCase()}
+              <div key={sn.id} className="px-4 py-3 flex items-center justify-between gap-2 tabular-nums">
+                <span className="font-semibold text-[var(--text)]">
+                  v{sn.version ?? 1} · N = <strong>{sn.n_final}</strong> ·{" "}
+                  {sn.variant_ranking_mode.toUpperCase()}
                   {sn.locked ? " · LOCKED" : ""}
                 </span>
-                <span className="text-xs text-muted">{new Date(sn.created_at).toLocaleString()}</span>
+                <span className="text-xs text-[var(--text-muted)]">
+                  {new Date(sn.created_at).toLocaleString()}
+                </span>
               </div>
             ))}
-          </div>
+          </GlassCard>
         )}
       </div>
+
+      <ConfirmDialog
+        open={confirmPurgeOpen}
+        title="Purge practice attempts?"
+        description={"This permanently deletes all practice rows. Reason: " + purgeReason.trim()}
+        confirmLabel="Purge Practice"
+        danger
+        onConfirm={() => void handlePurgePractice()}
+        onCancel={() => setConfirmPurgeOpen(false)}
+      />
+
+      <ConfirmDialog
+        open={confirmReopenOpen}
+        title="Reopen locked results?"
+        description={"This unlocks the finalized leaderboard for edits. Reason: " + reopenReason.trim()}
+        confirmLabel="Reopen Results"
+        danger
+        onConfirm={() => void handleReopenResults()}
+        onCancel={() => setConfirmReopenOpen(false)}
+      />
     </div>
   );
 }

@@ -33,19 +33,19 @@ export default function PrintCardsPage() {
   }, [router]);
 
   return (
-    <div className="min-h-[100dvh] bg-bg p-4 print:p-0 print:bg-white">
+    <div className="min-h-[100dvh] bg-[var(--surface)] p-4 print:p-0 print:bg-white">
       <div className="print:hidden flex items-center justify-between max-w-5xl mx-auto mb-4">
         <button
           type="button"
           onClick={() => router.back()}
-          className="h-10 px-4 rounded-card border border-border bg-surface text-sm font-medium"
+          className="h-10 px-4 glass-card text-sm font-medium"
         >
           {t("common.back")}
         </button>
         <button
           type="button"
           onClick={() => window.print()}
-          className="h-10 px-4 rounded-card bg-accent text-white text-sm font-semibold inline-flex items-center gap-2"
+          className="h-10 px-4 rounded-[24px] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] text-sm font-semibold inline-flex items-center gap-2"
         >
           <Printer className="w-4 h-4" />
           <span>{t("common.print")}</span>
@@ -59,15 +59,15 @@ export default function PrintCardsPage() {
           return (
             <div
               key={tm.id}
-              className="bg-surface border border-border rounded-card p-4 flex items-center justify-between gap-3 break-inside-avoid print:border-black"
+              className="glass-card p-4 flex items-center justify-between gap-3 break-inside-avoid print:border-black"
             >
               <div className="space-y-1 min-w-0">
                 <BrandMark size="sm" />
                 <p className="text-2xl font-bold tabular-nums">Team #{tm.number}</p>
                 <p className="text-sm font-medium truncate">{tm.church}</p>
-                <p className="text-xs font-semibold text-accent">Route {routeLetter}</p>
-                <p className="text-xs text-muted tabular-nums">{order}</p>
-                <p className="text-[11px] font-mono text-muted">{tm.token}</p>
+                <p className="text-xs font-semibold text-[var(--accent)]">Route {routeLetter}</p>
+                <p className="text-xs text-[var(--text-muted)] tabular-nums">{order}</p>
+                <p className="text-[11px] font-mono text-[var(--text-muted)]">{tm.token}</p>
               </div>
               <QrCodeSvg value={tm.token} size={108} />
             </div>

@@ -30,6 +30,7 @@ import {
   MonitorPlay,
   Rocket,
   Search,
+  Sliders,
   Trophy,
   Upload,
   Users,
@@ -64,18 +65,22 @@ import { HubDevicesTab } from "@/components/hub/HubDevicesTab";
 import { HubCommandPalette } from "@/components/hub/HubCommandPalette";
 import { HubPreflightModal } from "@/components/hub/HubPreflightModal";
 import { HubCheckInModal } from "@/components/hub/HubCheckInModal";
+import { HubTeamsToolbar } from "@/components/hub/HubTeamsToolbar";
+import { DispatchHoldControl } from "@/components/hub/DispatchHoldControl";
+import { HubMoreSheet, type HubMoreTabId } from "@/components/hub/HubMoreSheet";
+import { formatResetDuration } from "@/lib/format/duration";
+import { BottomNav, EclipseToggle, SilkBackground, SunlightToggle, type BottomNavItem } from "@/components/glass";
 import { computePhase2Leaderboard } from "@/lib/scoring/phase2Rules";
 import { isRosterLocked, validateTeamRoster } from "@/lib/ops/roster";
 import { subscribeResilientTables } from "@/lib/supabase/realtimeResilience";
 import { evaluateGoLivePreflight } from "@/lib/ops/preflight";
-import { computeRankDelta, useLowEnd } from "@/lib/motion";
+import { computeRankDelta } from "@/lib/motion";
 import { getQuestTrack } from "@/lib/quests/catalog";
 import { CourseMap } from "@/components/ops/CourseMap";
 import { computeThroughputForecast, findPodiumTies, parseBulkTeamsCsv } from "@/lib/ops/forecast";
 import { offlineDb } from "@/lib/offline/db";
 import { moveStationToEnd } from "@/lib/reset";
 import { BrandMark } from "@/components/ui/BrandMark";
-import { ExperienceToggle } from "@/components/ui/ExperienceToggle";
 import { SessionBanners } from "@/components/ui/SessionBanners";
 import { useDeviceHealth } from "@/lib/ops/useDeviceHealth";
 
@@ -100,7 +105,33 @@ function randomTeamToken(): string {
 export function HubApp() {
   const router = useRouter();
   const [session, setSession] = useState<RoleSession | null>(null);
-  const [tab, setTab] = useState<HubTab>("leaderboard");
+  const [tab, setTabState] = useState<HubTab>(() => {
+    if (typeof window !== "undefined") {
+      const q = new URLSearchParams(window.location.search).get("tab");
+      const valid: HubTab[] = [
+        "leaderboard",
+        "dispatch",
+        "teams",
+        "stations",
+        "attempts",
+        "devices",
+        "roles",
+        "settings",
+        "export"
+      ];
+      if (q && valid.includes(q as HubTab)) return q as HubTab;
+    }
+    return "leaderboard";
+  });
+
+  const setTab = (next: HubTab) => {
+    setTabState(next);
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      url.searchParams.set("tab", next);
+      window.history.replaceState({}, "", url.toString());
+    }
+  };
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
 
   const [teams, setTeams] = useState<TeamRow[]>([]);
@@ -120,6 +151,9 @@ export function HubApp() {
   const [cutoffInput, setCutoffInput] = useState("");
   const [cmdOpen, setCmdOpen] = useState(false);
   const [preflightOpen, setPreflightOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const primaryNavIds = ["leaderboard", "dispatch", "teams", "stations"];
+  const mobileActiveNavId = primaryNavIds.includes(tab) ? tab : "more";
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkCsvText, setBulkCsvText] = useState("");
   const [bulkMsg, setBulkMsg] = useState<string | null>(null);
@@ -176,7 +210,7 @@ export function HubApp() {
   const [scriptureRefInput, setScriptureRefInput] = useState("Hebrews 12:1");
   const [scriptureTransInput, setScriptureTransInput] = useState("WEB");
 
-  const { lowEnd, override: lowEndOverride, setOverride: setLowEndOverride } = useLowEnd();
+
   const prevRanksRef = useRef<Map<string, number>>(new Map());
 
   const { staleVersion, sessionExpiring, clearSessionExpiring } = useDeviceHealth({
@@ -447,13 +481,13 @@ export function HubApp() {
             <span className="inline-flex items-center gap-1 font-semibold tabular-nums">
               <span>{row.original.overall_rank}</span>
               {delta > 0 && (
-                <span className="text-[10px] text-success inline-flex items-center">
+                <span className="text-[10px] text-[var(--success)] inline-flex items-center">
                   <ArrowUp className="w-3 h-3" />
                   {delta}
                 </span>
               )}
               {delta < 0 && (
-                <span className="text-[10px] text-danger inline-flex items-center">
+                <span className="text-[10px] text-[var(--danger)] inline-flex items-center">
                   <ArrowDown className="w-3 h-3" />
                   {Math.abs(delta)}
                 </span>
@@ -468,14 +502,14 @@ export function HubApp() {
         cell: ({ row }) => (
           <div className="flex items-center gap-2">
             <span className="font-semibold tabular-nums">#{row.original.team_number}</span>
-            <span className="text-muted truncate max-w-[140px]">{row.original.church}</span>
+            <span className="text-[var(--text-muted)] truncate max-w-[140px]">{row.original.church}</span>
             {row.original.duel_won && (
-              <span className="px-1.5 py-0.5 rounded bg-accent/15 text-accent text-[11px] font-semibold">
+              <span className="px-1.5 py-0.5 rounded bg-[var(--accent-soft)] text-[var(--accent)] text-[11px] font-semibold">
                 DUEL
               </span>
             )}
             {row.original.missing_finish_alert && (
-              <span className="px-1.5 py-0.5 rounded bg-warning/15 text-warning text-[11px] font-semibold">
+              <span className="px-1.5 py-0.5 rounded bg-[var(--warning-soft)] text-[var(--warning)] text-[11px] font-semibold">
                 {t("hub.missing_finish")}
               </span>
             )}
@@ -491,11 +525,11 @@ export function HubApp() {
         accessorFn: (r) => r.stations[st.id]?.total_points ?? 0,
         cell: ({ row }) => {
           const cell = row.original.stations[st.id];
-          if (!cell || !cell.played) return <span className="text-muted tabular-nums">—</span>;
+          if (!cell || !cell.played) return <span className="text-[var(--text-muted)] tabular-nums">—</span>;
           return (
             <div className="tabular-nums text-xs">
               <span className="font-semibold">{cell.total_points.toFixed(1)}</span>
-              <span className="text-muted ml-1">{cell.rank !== null ? "#" + cell.rank : "DNF"}</span>
+              <span className="text-[var(--text-muted)] ml-1">{cell.rank !== null ? "#" + cell.rank : "DNF"}</span>
             </div>
           );
         }
@@ -506,7 +540,7 @@ export function HubApp() {
       accessorKey: "grand_total",
       header: "Total",
       cell: (info) => (
-        <span className="font-bold tabular-nums text-accent">{Number(info.getValue()).toFixed(1)}</span>
+        <span className="font-bold tabular-nums text-[var(--accent)]">{Number(info.getValue()).toFixed(1)}</span>
       )
     });
 
@@ -699,9 +733,10 @@ export function HubApp() {
   if (!session) return null;
 
   return (
-    <div className="min-h-[100dvh] flex flex-col lg:flex-row bg-bg">
+    <div className="relative min-h-[100dvh] text-[var(--text)] flex flex-col lg:flex-row">
+      <SilkBackground intensity="work" />
       {/* Desktop sidebar */}
-      <aside className="hidden lg:flex lg:w-56 flex-col border-r border-border bg-surface p-3 gap-1 shrink-0">
+      <aside className="hidden lg:flex lg:w-56 flex-col border-r border-[var(--rim-subtle)] bg-[var(--surface-strong)] p-3 gap-1 shrink-0">
         <div className="px-3 py-2 space-y-2">
           <div className="flex items-center justify-between gap-1">
             <BrandMark eventName={settings?.event_name} size="sm" />
@@ -709,18 +744,18 @@ export function HubApp() {
               className={
                 "px-2 py-0.5 rounded text-[11px] font-semibold shrink-0 " +
                 (settings?.event_state === "live"
-                  ? "bg-success/15 text-success"
-                  : "bg-warning/15 text-warning")
+                  ? "bg-[var(--success-soft)] text-[var(--success)]"
+                  : "bg-[var(--warning-soft)] text-[var(--warning)]")
               }
             >
               {settings?.event_state?.toUpperCase() ?? "PRACTICE"}
             </span>
           </div>
-          <ExperienceToggle compact />
+          
           <button
             type="button"
             onClick={() => setCmdOpen(true)}
-            className="w-full h-9 px-2.5 rounded-card border border-border bg-bg text-xs text-muted flex items-center justify-between hover:text-text"
+            className="w-full h-9 px-2.5 rounded-2xl border border-[var(--rim-subtle)] bg-[var(--surface)] text-xs text-[var(--text-muted)] flex items-center justify-between hover:text-[var(--text)]"
           >
             <span className="inline-flex items-center gap-1.5">
               <Search className="w-3.5 h-3.5" />
@@ -734,8 +769,8 @@ export function HubApp() {
             className={
               "px-2 py-0.5 rounded text-[11px] font-semibold " +
               (settings?.event_state === "live"
-                ? "bg-success/15 text-success"
-                : "bg-warning/15 text-warning")
+                ? "bg-[var(--success-soft)] text-[var(--success)]"
+                : "bg-[var(--warning-soft)] text-[var(--warning)]")
             }
           >
             {settings?.event_state?.toUpperCase() ?? "PRACTICE"}
@@ -750,8 +785,8 @@ export function HubApp() {
               type="button"
               onClick={() => setTab(item.id)}
               className={
-                "flex items-center gap-2.5 px-3 py-2.5 rounded-card text-sm font-medium text-left " +
-                (active ? "bg-accent text-white" : "text-text hover:bg-bg")
+                "flex items-center gap-2.5 px-3 py-2.5 rounded-[24px] text-sm font-medium text-left " +
+                (active ? "bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]" : "text-[var(--text)] hover:bg-[var(--surface)]")
               }
             >
               <Icon className="w-4 h-4 shrink-0" />
@@ -759,13 +794,20 @@ export function HubApp() {
             </button>
           );
         })}
+        <div className="py-2 flex flex-col gap-2 border-t border-[var(--rim-subtle)]">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-[var(--text-muted)]">Theme</span>
+            <EclipseToggle scale={0.5} />
+          </div>
+          <SunlightToggle compact className="w-full" />
+        </div>
         <button
           type="button"
           onClick={() => {
             clearSession();
             router.replace("/login");
           }}
-          className="mt-auto flex items-center gap-2.5 px-3 py-2.5 rounded-card text-sm font-medium text-muted hover:bg-bg"
+          className="mt-auto flex items-center gap-2.5 px-3 py-2.5 rounded-[24px] text-sm font-medium text-[var(--text-muted)] hover:bg-[var(--surface)]"
         >
           <LogOut className="w-4 h-4" />
           <span>{t("common.sign_out")}</span>
@@ -787,7 +829,7 @@ export function HubApp() {
             <div
               key={em.id}
               role="alert"
-              className="bg-danger text-white px-4 py-2.5 text-xs font-semibold flex items-center justify-between gap-2"
+              className="bg-[var(--danger)] text-white px-4 py-2.5 text-xs font-semibold flex items-center justify-between gap-2"
             >
               <span>
                 EMERGENCY · {em.station_id ? "Station " + em.station_id : em.raised_by_role} (
@@ -803,7 +845,7 @@ export function HubApp() {
                     .eq("id", em.id);
                   await loadAll(session);
                 }}
-                className="h-8 px-3 rounded-card bg-white text-danger font-bold shrink-0"
+                className="h-8 px-3 rounded-[24px] bg-white text-[var(--danger)] font-bold shrink-0"
               >
                 Resolve
               </button>
@@ -814,7 +856,7 @@ export function HubApp() {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2">
                 <h1 className="text-lg font-semibold">{t("hub.tab_leaderboard")}</h1>
-                <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-accent/15 text-accent">
+                <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[var(--accent-soft)] text-[var(--accent)]">
                   {scoring.provisional ? t("hub.provisional") : t("hub.final")}
                 </span>
               </div>
@@ -833,10 +875,10 @@ export function HubApp() {
                       type="button"
                       onClick={() => setPreflightOpen(true)}
                       className={
-                        "h-10 px-3 rounded-card border text-xs font-semibold inline-flex items-center gap-1.5 " +
+                        "h-10 px-3 rounded-[24px] border text-xs font-semibold inline-flex items-center gap-1.5 " +
                         (pf.allPassed
-                          ? "border-success/50 bg-success/10 text-success"
-                          : "border-warning/60 bg-warning/10 text-warning")
+                          ? "border-[var(--success)]/50 bg-[var(--success-soft)] text-[var(--success)]"
+                          : "border-[var(--warning)]/60 bg-[var(--warning-soft)] text-[var(--warning)]")
                       }
                     >
                       <Rocket className="w-4 h-4" />
@@ -847,7 +889,7 @@ export function HubApp() {
                 <button
                   type="button"
                   onClick={() => router.push("/presenter")}
-                  className="h-10 px-3 rounded-card border border-accent/40 bg-accent/10 text-accent text-xs font-semibold inline-flex items-center gap-1.5"
+                  className="h-10 px-3 rounded-[24px] border border-[var(--accent)]/40 bg-[var(--accent-soft)] text-[var(--accent)] text-xs font-semibold inline-flex items-center gap-1.5"
                 >
                   <MonitorPlay className="w-4 h-4" />
                   <span>Presenter View</span>
@@ -858,13 +900,13 @@ export function HubApp() {
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder={t("hub.search_placeholder")}
-                  className="h-10 px-3 rounded-card border border-border bg-surface text-sm w-44"
+                  className="h-10 px-3 glass-card text-sm w-44"
                 />
                 <select
                   value={churchFilter}
                   onChange={(e) => setChurchFilter(e.target.value)}
                   aria-label="Filter by church"
-                  className="h-10 px-3 rounded-card border border-border bg-surface text-sm"
+                  className="h-10 px-3 glass-card text-sm"
                 >
                   <option value="ALL">{t("hub.all_churches")}</option>
                   {churches.map((c) => (
@@ -878,32 +920,32 @@ export function HubApp() {
 
             {/* Live KPI & Throughput Forecast Strip */}
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-              <div className="bg-surface border border-border rounded-card p-3 shadow-soft">
-                <p className="text-[11px] font-medium text-muted">Checked In</p>
+              <div className="glass-card p-3 ">
+                <p className="text-[11px] font-medium text-[var(--text-muted)]">Checked In</p>
                 <p className="text-xl font-bold tabular-nums">{forecast.checkedInCount}</p>
               </div>
-              <div className="bg-surface border border-border rounded-card p-3 shadow-soft">
-                <p className="text-[11px] font-medium text-muted">In Play Now</p>
-                <p className="text-xl font-bold tabular-nums text-accent">{forecast.inPlayCount}</p>
+              <div className="glass-card p-3 ">
+                <p className="text-[11px] font-medium text-[var(--text-muted)]">In Play Now</p>
+                <p className="text-xl font-bold tabular-nums text-[var(--accent)]">{forecast.inPlayCount}</p>
               </div>
-              <div className="bg-surface border border-border rounded-card p-3 shadow-soft">
-                <p className="text-[11px] font-medium text-muted">Finished</p>
-                <p className="text-xl font-bold tabular-nums text-success">{forecast.finishedCount}</p>
+              <div className="glass-card p-3 ">
+                <p className="text-[11px] font-medium text-[var(--text-muted)]">Finished</p>
+                <p className="text-xl font-bold tabular-nums text-[var(--success)]">{forecast.finishedCount}</p>
               </div>
-              <div className="bg-surface border border-border rounded-card p-3 shadow-soft">
-                <p className="text-[11px] font-medium text-muted">Pace (30m)</p>
+              <div className="glass-card p-3 ">
+                <p className="text-[11px] font-medium text-[var(--text-muted)]">Pace (30m)</p>
                 <p className="text-xl font-bold tabular-nums">
                   {forecast.attemptsPerHour !== null ? forecast.attemptsPerHour + "/hr" : "—"}
                 </p>
               </div>
               <div
                 className={
-                  "bg-surface border rounded-card p-3 shadow-soft " +
-                  (forecast.exceedsCutoff ? "border-danger bg-danger/5" : "border-border")
+                  "bg-[var(--surface-strong)] border rounded-[24px] p-3  " +
+                  (forecast.exceedsCutoff ? "border-[var(--danger)] bg-[var(--danger-soft)]" : "border-[var(--rim-subtle)]")
                 }
               >
-                <p className="text-[11px] font-medium text-muted">Projected Finish</p>
-                <p className={"text-lg font-bold tabular-nums " + (forecast.exceedsCutoff ? "text-danger" : "")}>
+                <p className="text-[11px] font-medium text-[var(--text-muted)]">Projected Finish</p>
+                <p className={"text-lg font-bold tabular-nums " + (forecast.exceedsCutoff ? "text-[var(--danger)]" : "")}>
                   {forecast.projectedFinishAtMs
                     ? new Date(forecast.projectedFinishAtMs).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
                     : "—"}
@@ -913,8 +955,8 @@ export function HubApp() {
 
             {/* Podium Tie-Break Assistant */}
             {podiumTies.length > 0 && (
-              <div className="bg-accent/10 border border-accent/40 rounded-card p-3.5 space-y-2 text-xs">
-                <p className="font-semibold text-accent">
+              <div className="bg-[var(--accent-soft)] border border-[var(--accent)]/40 rounded-[24px] p-3.5 space-y-2 text-xs">
+                <p className="font-semibold text-[var(--accent)]">
                   Tie-Break Assistant: Unresolved Top-3 Tie Detected
                 </p>
                 {podiumTies.map((grp) => (
@@ -931,7 +973,7 @@ export function HubApp() {
                             key={r.team_id}
                             type="button"
                             onClick={() => void handleToggleDuelWon(rawTeam)}
-                            className="h-8 px-2.5 rounded-card bg-accent text-white font-semibold"
+                            className="h-8 px-2.5 rounded-[24px] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] font-semibold"
                           >
                             Award Duel to #{r.team_number}
                           </button>
@@ -944,7 +986,7 @@ export function HubApp() {
             )}
 
             {scoring.variant_warnings.length > 0 && (
-              <div className="flex items-center gap-2 p-3 rounded-card bg-warning/15 text-warning text-sm font-medium">
+              <div className="flex items-center gap-2 p-3 rounded-[24px] bg-[var(--warning-soft)] text-[var(--warning)] text-sm font-medium">
                 <AlertTriangle className="w-4 h-4 shrink-0" />
                 <span>
                   {t("hub.variant_warning")}:{" "}
@@ -956,13 +998,13 @@ export function HubApp() {
             )}
 
             {filteredRows.length === 0 ? (
-              <p className="text-sm text-muted py-8 text-center bg-surface border border-border rounded-card">
+              <p className="text-sm text-[var(--text-muted)] py-8 text-center glass-card">
                 {t("hub.empty_teams")}
               </p>
             ) : (
-              <div className="bg-surface border border-border rounded-card shadow-soft overflow-x-auto">
+              <div className="glass-card overflow-x-auto">
                 <table className="w-full text-sm text-left">
-                  <thead className="border-b border-border text-xs text-muted">
+                  <thead className="border-b border-[var(--rim-subtle)] text-xs text-[var(--text-muted)]">
                     {table.getHeaderGroups().map((hg) => (
                       <tr key={hg.id}>
                         {hg.headers.map((header) => (
@@ -977,7 +1019,7 @@ export function HubApp() {
                       </tr>
                     ))}
                   </thead>
-                  <tbody className="divide-y divide-border">
+                  <tbody className="divide-y divide-[var(--rim-subtle)]">
                     {table.getRowModel().rows.map((row, idx) => (
                       <tr
                         key={row.id}
@@ -986,7 +1028,7 @@ export function HubApp() {
                           setDrawerTeamId(row.original.team_id);
                         }}
                         className={
-                          "cursor-pointer hover:bg-bg " + (idx === selectedIndex ? "bg-accent/5" : "")
+                          "cursor-pointer hover:bg-[var(--surface)] " + (idx === selectedIndex ? "bg-[var(--accent-soft)]" : "")
                         }
                       >
                         {row.getVisibleCells().map((cell) => (
@@ -1031,14 +1073,40 @@ export function HubApp() {
         )}
 
         {tab === "teams" && (
-          <div className="p-4 lg:p-6 space-y-4">
+          <div className="p-4 lg:p-6 space-y-5 glass-page-enter">
+            <HubTeamsToolbar
+              teamCount={teams.length}
+              nextTeamNumber={teams.reduce((m, tm) => Math.max(m, tm.number), 0) + 1}
+              onAddTeam={async ({ number, church, teamName }) => {
+                const supabase = getSupabaseClient(session);
+                const { error } = await supabase.from("teams").insert({
+                  number,
+                  church,
+                  team_name: teamName || null,
+                  token: Math.random().toString(36).slice(2, 10).toUpperCase(),
+                  route: (number - 1) % 5,
+                  quest_track_id: ((number - 1) % 20) + 1,
+                  checked_in_at: new Date().toISOString()
+                });
+                if (error) throw error;
+                await loadAll(session);
+              }}
+              onScanLaunch={() => setCheckInOpen(true)}
+              onScanFinish={() => setCheckInOpen(true)}
+              onToggleBulkCsv={() => {
+                setBulkOpen((b) => !b);
+                setBulkMsg(null);
+              }}
+              onPrintClues={() => router.push("/hub/print-clues")}
+              onPrintCards={() => router.push("/hub/print-cards")}
+            />
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h1 className="text-lg font-semibold">{t("hub.tab_teams")}</h1>
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
                   onClick={() => setHubScanMode("launch")}
-                  className="h-9 px-3 rounded-card border border-border bg-surface text-xs font-medium inline-flex items-center gap-1.5"
+                  className="h-9 px-3 glass-card text-xs font-medium inline-flex items-center gap-1.5"
                 >
                   <Camera className="w-3.5 h-3.5" />
                   <span>{t("hub.scan_launch")}</span>
@@ -1046,7 +1114,7 @@ export function HubApp() {
                 <button
                   type="button"
                   onClick={() => setHubScanMode("finish")}
-                  className="h-9 px-3 rounded-card border border-border bg-surface text-xs font-medium inline-flex items-center gap-1.5"
+                  className="h-9 px-3 glass-card text-xs font-medium inline-flex items-center gap-1.5"
                 >
                   <Camera className="w-3.5 h-3.5" />
                   <span>{t("hub.scan_finish")}</span>
@@ -1057,7 +1125,7 @@ export function HubApp() {
                     setBulkOpen((b) => !b);
                     setBulkMsg(null);
                   }}
-                  className="h-9 px-3 rounded-card border border-border bg-surface text-xs font-medium inline-flex items-center gap-1.5"
+                  className="h-9 px-3 glass-card text-xs font-medium inline-flex items-center gap-1.5"
                 >
                   <Upload className="w-3.5 h-3.5" />
                   <span>Bulk CSV Import</span>
@@ -1065,7 +1133,7 @@ export function HubApp() {
                 <button
                   type="button"
                   onClick={() => router.push("/hub/print-clues")}
-                  className="h-9 px-3 rounded-card border border-accent/50 bg-accent/10 text-accent text-xs font-semibold inline-flex items-center gap-1.5"
+                  className="h-9 px-3 rounded-[24px] border border-[var(--accent)]/50 bg-[var(--accent-soft)] text-[var(--accent)] text-xs font-semibold inline-flex items-center gap-1.5"
                 >
                   <Printer className="w-3.5 h-3.5" />
                   <span>Print Clues</span>
@@ -1073,7 +1141,7 @@ export function HubApp() {
                 <button
                   type="button"
                   onClick={() => router.push("/hub/print-cards")}
-                  className="h-9 px-3 rounded-card bg-accent text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                  className="h-9 px-3 rounded-[24px] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] text-xs font-semibold inline-flex items-center gap-1.5"
                 >
                   <Printer className="w-3.5 h-3.5" />
                   <span>{t("common.print")}</span>
@@ -1092,10 +1160,10 @@ export function HubApp() {
             )}
 
             {bulkOpen && (
-              <div className="bg-surface border border-border rounded-card p-4 shadow-soft space-y-3">
+              <div className="glass-card p-4  space-y-3">
                 <div className="flex items-center justify-between">
                   <h2 className="text-sm font-semibold">Bulk Import Teams (CSV: Team #, Church, Team Name)</h2>
-                  <button type="button" onClick={() => setBulkOpen(false)} className="text-xs text-muted">
+                  <button type="button" onClick={() => setBulkOpen(false)} className="text-xs text-[var(--text-muted)]">
                     Close
                   </button>
                 </div>
@@ -1104,9 +1172,9 @@ export function HubApp() {
                   value={bulkCsvText}
                   onChange={(e) => setBulkCsvText(e.target.value)}
                   placeholder={"1,St. Thomas CSI,Alpha\n2,Grace Fellowship,Beta"}
-                  className="w-full p-2.5 rounded-card border border-border bg-bg text-xs font-mono"
+                  className="w-full p-2.5 rounded-2xl border border-[var(--rim-subtle)] bg-[var(--surface)] text-xs font-mono"
                 />
-                {bulkMsg && <p className="text-xs font-medium text-accent">{bulkMsg}</p>}
+                {bulkMsg && <p className="text-xs font-medium text-[var(--accent)]">{bulkMsg}</p>}
                 <button
                   type="button"
                   onClick={async () => {
@@ -1139,7 +1207,7 @@ export function HubApp() {
                       await loadAll(session);
                     }
                   }}
-                  className="h-10 px-4 rounded-card bg-accent text-white text-xs font-semibold"
+                  className="h-10 px-4 rounded-[24px] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] text-xs font-semibold"
                 >
                   Import Teams
                 </button>
@@ -1148,7 +1216,7 @@ export function HubApp() {
 
             <form
               onSubmit={handleAddTeam}
-              className="bg-surface border border-border rounded-card p-4 shadow-soft grid grid-cols-1 md:grid-cols-4 gap-3"
+              className="glass-card p-4  grid grid-cols-1 md:grid-cols-4 gap-3"
             >
               <input
                 type="number"
@@ -1158,7 +1226,7 @@ export function HubApp() {
                 value={newNumber}
                 onChange={(e) => setNewNumber(e.target.value)}
                 placeholder="Team #"
-                className="h-11 px-3 rounded-card border border-border bg-bg"
+                className="h-11 px-3 rounded-2xl border border-[var(--rim-subtle)] bg-[var(--surface)]"
               />
               <input
                 type="text"
@@ -1166,42 +1234,42 @@ export function HubApp() {
                 value={newChurch}
                 onChange={(e) => setNewChurch(e.target.value)}
                 placeholder="Church"
-                className="h-11 px-3 rounded-card border border-border bg-bg"
+                className="h-11 px-3 rounded-2xl border border-[var(--rim-subtle)] bg-[var(--surface)]"
               />
               <input
                 type="text"
                 value={newTeamName}
                 onChange={(e) => setNewTeamName(e.target.value)}
                 placeholder="Team name (optional)"
-                className="h-11 px-3 rounded-card border border-border bg-bg"
+                className="h-11 px-3 rounded-2xl border border-[var(--rim-subtle)] bg-[var(--surface)]"
               />
-              <button type="submit" className="h-11 px-4 rounded-card bg-accent text-white font-semibold">
+              <button type="submit" className="h-11 px-4 rounded-[24px] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] font-semibold">
                 {t("hub.add_team")}
               </button>
-              {formMsg && <p className="text-sm text-danger md:col-span-4">{formMsg}</p>}
+              {formMsg && <p className="text-sm text-[var(--danger)] md:col-span-4">{formMsg}</p>}
             </form>
 
             {teams.length === 0 ? (
-              <p className="text-sm text-muted py-8 text-center bg-surface border border-border rounded-card">
+              <p className="text-sm text-[var(--text-muted)] py-8 text-center glass-card">
                 {t("hub.empty_teams")}
               </p>
             ) : (
-              <div className="bg-surface border border-border rounded-card shadow-soft divide-y divide-border">
+              <div className="glass-card divide-y divide-[var(--rim-subtle)]">
                 {teams.map((tm) => (
                   <div key={tm.id} className="p-3 flex flex-wrap items-center justify-between gap-3 text-sm">
                     <div>
                       <span className="font-semibold tabular-nums">#{tm.number}</span>{" "}
                       <span>{tm.church}</span>{" "}
-                      <span className="text-muted text-xs">
+                      <span className="text-[var(--text-muted)] text-xs">
                         (Route {String.fromCharCode(65 + (((tm.route % 5) + 5) % 5))} · Track #{tm.quest_track_id ?? (((tm.number - 1) % 20) + 1)} · {tm.token})
                       </span>
                       {tm.duel_won && (
-                        <span className="ml-2 px-1.5 py-0.5 rounded bg-accent/15 text-accent text-xs font-semibold">
+                        <span className="ml-2 px-1.5 py-0.5 rounded bg-[var(--accent-soft)] text-[var(--accent)] text-xs font-semibold">
                           Duel won
                         </span>
                       )}
                       {tm.withdrawn && (
-                        <span className="ml-2 px-1.5 py-0.5 rounded bg-danger/15 text-danger text-xs">
+                        <span className="ml-2 px-1.5 py-0.5 rounded bg-[var(--danger-soft)] text-[var(--danger)] text-xs">
                           Withdrawn
                         </span>
                       )}
@@ -1211,7 +1279,7 @@ export function HubApp() {
                         <button
                           type="button"
                           onClick={() => updateTeamTimestamp(tm.id, "checked_in_at")}
-                          className="h-9 px-3 rounded-card border border-border text-xs font-medium"
+                          className="h-9 px-3 rounded-[24px] border border-[var(--rim-subtle)] text-xs font-medium"
                         >
                           {t("hub.check_in")}
                         </button>
@@ -1220,7 +1288,7 @@ export function HubApp() {
                         <button
                           type="button"
                           onClick={() => updateTeamTimestamp(tm.id, "started_at")}
-                          className="h-9 px-3 rounded-card bg-accent text-white text-xs font-medium"
+                          className="h-9 px-3 rounded-[24px] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] text-xs font-medium"
                         >
                           {t("hub.launch")}
                         </button>
@@ -1229,7 +1297,7 @@ export function HubApp() {
                         <button
                           type="button"
                           onClick={() => updateTeamTimestamp(tm.id, "finished_at")}
-                          className="h-9 px-3 rounded-card bg-success text-white text-xs font-medium"
+                          className="h-9 px-3 rounded-[24px] bg-success text-white text-xs font-medium"
                         >
                           {t("hub.finish")}
                         </button>
@@ -1250,7 +1318,7 @@ export function HubApp() {
                           });
                           await loadAll(session);
                         }}
-                        className="h-9 px-2 rounded-card border border-border bg-bg text-xs text-muted"
+                        className="h-9 px-2 rounded-2xl border border-[var(--rim-subtle)] bg-[var(--surface)] text-xs text-[var(--text-muted)]"
                       >
                         <option value="">Move stn to end...</option>
                         {[1, 2, 3, 4, 5].map((id) => (
@@ -1263,10 +1331,10 @@ export function HubApp() {
                         type="button"
                         onClick={() => void handleToggleDuelWon(tm)}
                         className={
-                          "h-9 px-3 rounded-card border text-xs font-medium " +
+                          "h-9 px-3 rounded-[24px] border text-xs font-medium " +
                           (tm.duel_won
-                            ? "border-accent bg-accent/15 text-accent"
-                            : "border-border text-muted")
+                            ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
+                            : "border-[var(--rim-subtle)] text-[var(--text-muted)]")
                         }
                       >
                         {tm.duel_won ? "Duel: Won" : "Duel: No"}
@@ -1278,10 +1346,10 @@ export function HubApp() {
                           setWithdrawReason("");
                         }}
                         className={
-                          "h-9 px-3 rounded-card border text-xs font-medium " +
+                          "h-9 px-3 rounded-[24px] border text-xs font-medium " +
                           (tm.withdrawn
-                            ? "border-success/40 text-success"
-                            : "border-warning/40 text-warning")
+                            ? "border-[var(--success)]/40 text-[var(--success)]"
+                            : "border-[var(--warning)]/40 text-[var(--warning)]")
                         }
                       >
                         {tm.withdrawn ? "Reinstate" : t("hub.withdraw")}
@@ -1294,7 +1362,7 @@ export function HubApp() {
                           setDeleteError(null);
                         }}
                         aria-label={"Delete Team #" + tm.number}
-                        className="h-9 px-3 rounded-card border border-danger/40 text-danger text-xs font-medium inline-flex items-center gap-1"
+                        className="h-9 px-3 rounded-[24px] border border-[var(--danger)]/40 text-[var(--danger)] text-xs font-medium inline-flex items-center gap-1"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                         <span>Delete</span>
@@ -1344,8 +1412,8 @@ export function HubApp() {
                     type="button"
                     onClick={() => setAttemptFilter(f)}
                     className={
-                      "h-8 px-2.5 rounded-card border capitalize font-medium " +
-                      (attemptFilter === f ? "bg-accent text-white border-accent" : "border-border bg-surface text-muted")
+                      "h-8 px-2.5 rounded-[24px] border capitalize font-medium " +
+                      (attemptFilter === f ? "bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] border-[var(--accent)]" : "border-[var(--rim-subtle)] bg-[var(--surface-strong)] text-[var(--text-muted)]")
                     }
                   >
                     {f === "skew" ? "Skew >5s" : f}
@@ -1354,7 +1422,7 @@ export function HubApp() {
                 <select
                   value={attemptStationFilter}
                   onChange={(e) => setAttemptStationFilter(e.target.value)}
-                  className="h-8 px-2 rounded-card border border-border bg-surface"
+                  className="h-8 px-2 glass-card"
                 >
                   <option value="ALL">All stations</option>
                   {[1, 2, 3, 4, 5, 6].map((id) => (
@@ -1364,11 +1432,11 @@ export function HubApp() {
               </div>
             </div>
             {filteredAttempts.length === 0 ? (
-              <p className="text-sm text-muted py-8 text-center bg-surface border border-border rounded-card">
+              <p className="text-sm text-[var(--text-muted)] py-8 text-center glass-card">
                 {t("hub.empty_attempts")}
               </p>
             ) : (
-              <div className="bg-surface border border-border rounded-card shadow-soft divide-y divide-border">
+              <div className="glass-card divide-y divide-[var(--rim-subtle)]">
                 {filteredAttempts.slice(0, 80).map((att) => {
                   const tm = teams.find((x) => x.id === att.team_id);
                   return (
@@ -1388,7 +1456,7 @@ export function HubApp() {
                         {att.client_server_skew_flagged && (
                           <span
                             title="Client/server clock differed by more than 5 seconds on submit"
-                            className="ml-2 px-1.5 py-0.5 rounded bg-warning/15 text-warning text-[11px] font-semibold"
+                            className="ml-2 px-1.5 py-0.5 rounded bg-[var(--warning-soft)] text-[var(--warning)] text-[11px] font-semibold"
                           >
                             Skew &gt;5s
                           </span>
@@ -1405,7 +1473,7 @@ export function HubApp() {
                           setEditTimeMs(att.time_ms !== null ? String(att.time_ms) : "");
                           setEditReason("");
                         }}
-                        className="h-9 px-3 rounded-card border border-border text-xs font-medium"
+                        className="h-9 px-3 rounded-[24px] border border-[var(--rim-subtle)] text-xs font-medium"
                       >
                         {t("common.edit")}
                       </button>
@@ -1416,17 +1484,17 @@ export function HubApp() {
             )}
 
             <div className="space-y-2">
-              <h2 className="text-sm font-semibold text-muted">Audit trail</h2>
+              <h2 className="text-sm font-semibold text-[var(--text-muted)]">Audit trail</h2>
               {auditLog.length === 0 ? (
-                <p className="text-sm text-muted">{t("hub.empty_audit")}</p>
+                <p className="text-sm text-[var(--text-muted)]">{t("hub.empty_audit")}</p>
               ) : (
-                <div className="bg-surface border border-border rounded-card divide-y divide-border text-xs">
+                <div className="glass-card divide-y divide-[var(--rim-subtle)] text-xs">
                   {auditLog.map((log) => (
                     <div key={log.id} className="p-2.5 flex justify-between gap-2">
                       <span>
                         <strong>{log.actor_role}</strong> · {log.table_name} · {log.reason}
                       </span>
-                      <span className="text-muted tabular-nums">
+                      <span className="text-[var(--text-muted)] tabular-nums">
                         {new Date(log.ts).toLocaleTimeString()}
                       </span>
                     </div>
@@ -1442,11 +1510,11 @@ export function HubApp() {
             <div className="flex items-center justify-between">
               <h1 className="text-lg font-semibold">{t("hub.tab_settings")}</h1>
               {settingsSavedMsg && (
-                <span className="text-xs font-semibold text-success">{settingsSavedMsg}</span>
+                <span className="text-xs font-semibold text-[var(--success)]">{settingsSavedMsg}</span>
               )}
             </div>
 
-            <div className="bg-surface border border-border rounded-card p-5 shadow-soft space-y-4 text-sm">
+            <div className="glass-card p-5  space-y-4 text-sm">
               <div className="flex items-center justify-between">
                 <span className="font-medium">{t("hub.event_state")}</span>
                 <div className="flex gap-2">
@@ -1456,10 +1524,10 @@ export function HubApp() {
                       type="button"
                       onClick={() => handleSettingPatch({ event_state: st }, "hub_toggle_event_state")}
                       className={
-                        "h-9 px-3 rounded-card border text-xs font-semibold " +
+                        "h-9 px-3 rounded-[24px] border text-xs font-semibold " +
                         (settings.event_state === st
-                          ? "bg-accent text-white border-accent"
-                          : "border-border")
+                          ? "bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] border-[var(--accent)]"
+                          : "border-[var(--rim-subtle)]")
                       }
                     >
                       {st.toUpperCase()}
@@ -1477,10 +1545,10 @@ export function HubApp() {
                       type="button"
                       onClick={() => handleSettingPatch({ scoring_n_mode: mode }, "hub_toggle_n_mode")}
                       className={
-                        "h-9 px-3 rounded-card border text-xs font-semibold " +
+                        "h-9 px-3 rounded-[24px] border text-xs font-semibold " +
                         (settings.scoring_n_mode === mode
-                          ? "bg-accent text-white border-accent"
-                          : "border-border")
+                          ? "bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] border-[var(--accent)]"
+                          : "border-[var(--rim-subtle)]")
                       }
                     >
                       {mode.toUpperCase()}
@@ -1500,10 +1568,10 @@ export function HubApp() {
                         handleSettingPatch({ variant_ranking_mode: mode }, "hub_toggle_variant_mode")
                       }
                       className={
-                        "h-9 px-3 rounded-card border text-xs font-semibold " +
+                        "h-9 px-3 rounded-[24px] border text-xs font-semibold " +
                         (settings.variant_ranking_mode === mode
-                          ? "bg-accent text-white border-accent"
-                          : "border-border")
+                          ? "bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] border-[var(--accent)]"
+                          : "border-[var(--rim-subtle)]")
                       }
                     >
                       {mode.toUpperCase()}
@@ -1519,7 +1587,7 @@ export function HubApp() {
                   onChange={(e) =>
                     handleSettingPatch({ current_variant: e.target.value }, "hub_change_variant")
                   }
-                  className="h-9 px-3 rounded-card border border-border bg-bg text-xs font-semibold"
+                  className="h-9 px-3 rounded-2xl border border-[var(--rim-subtle)] bg-[var(--surface)] text-xs font-semibold"
                 >
                   {settings.variant_labels.map((v) => (
                     <option key={v} value={v}>
@@ -1530,8 +1598,8 @@ export function HubApp() {
               </div>
 
               {/* Add new Station 7 variant label */}
-              <form onSubmit={handleAddVariantLabel} className="pt-2 border-t border-border space-y-2">
-                <span className="block text-xs font-semibold text-muted">
+              <form onSubmit={handleAddVariantLabel} className="pt-2 border-t border-[var(--rim-subtle)] space-y-2">
+                <span className="block text-xs font-semibold text-[var(--text-muted)]">
                   Add Station 7 Variant Label
                 </span>
                 <div className="flex gap-2">
@@ -1541,12 +1609,12 @@ export function HubApp() {
                     value={newVariantLabel}
                     onChange={(e) => setNewVariantLabel(e.target.value)}
                     placeholder="e.g. W2, W3"
-                    className="flex-1 h-10 px-3 rounded-card border border-border bg-bg text-sm"
+                    className="flex-1 h-10 px-3 rounded-2xl border border-[var(--rim-subtle)] bg-[var(--surface)] text-sm"
                   />
                   <button
                     type="submit"
                     disabled={!newVariantLabel.trim()}
-                    className="h-10 px-3.5 rounded-card bg-accent text-white text-xs font-semibold inline-flex items-center gap-1 disabled:opacity-40"
+                    className="h-10 px-3.5 rounded-[24px] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] text-xs font-semibold inline-flex items-center gap-1 disabled:opacity-40"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>Add</span>
@@ -1555,74 +1623,41 @@ export function HubApp() {
               </form>
 
               {/* Max teams & Walk time */}
-              <form onSubmit={handleSaveNumericSettings} className="pt-2 border-t border-border space-y-3">
+              <form onSubmit={handleSaveNumericSettings} className="pt-2 border-t border-[var(--rim-subtle)] space-y-3">
                 <div className="grid grid-cols-2 gap-3">
                   <label className="block">
-                    <span className="text-xs font-semibold text-muted">{t("hub.max_teams")}</span>
+                    <span className="text-xs font-semibold text-[var(--text-muted)]">{t("hub.max_teams")}</span>
                     <input
                       type="number"
                       min={1}
                       max={200}
                       value={maxTeamsInput}
                       onChange={(e) => setMaxTeamsInput(e.target.value)}
-                      className="mt-1 w-full h-10 px-3 rounded-card border border-border bg-bg tabular-nums"
+                      className="mt-1 w-full h-10 px-3 rounded-2xl border border-[var(--rim-subtle)] bg-[var(--surface)] tabular-nums"
                     />
                   </label>
                   <label className="block">
-                    <span className="text-xs font-semibold text-muted">Walk time (s)</span>
+                    <span className="text-xs font-semibold text-[var(--text-muted)]">Walk time (s)</span>
                     <input
                       type="number"
                       min={0}
                       max={300}
                       value={walkTimeInput}
                       onChange={(e) => setWalkTimeInput(e.target.value)}
-                      className="mt-1 w-full h-10 px-3 rounded-card border border-border bg-bg tabular-nums"
+                      className="mt-1 w-full h-10 px-3 rounded-2xl border border-[var(--rim-subtle)] bg-[var(--surface)] tabular-nums"
                     />
                   </label>
                 </div>
                 <button
                   type="submit"
-                  className="h-10 px-4 rounded-card border border-border bg-bg text-xs font-semibold"
+                  className="h-10 px-4 rounded-2xl border border-[var(--rim-subtle)] bg-[var(--surface)] text-xs font-semibold"
                 >
                   {t("common.save")}
                 </button>
               </form>
 
               {/* Experience mode & Event identity / Scripture (presenter & certificates only) */}
-              <div className="pt-3 border-t border-border flex items-center justify-between">
-                <span className="font-medium">Experience mode</span>
-                <ExperienceToggle />
-              </div>
-
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <span className="font-medium block">Low-end performance mode</span>
-                  <span className="text-xs text-muted">
-                    Current: {lowEnd ? "Reduced (Basic)" : "Normal"}
-                  </span>
-                </div>
-                <div className="inline-flex rounded-card border border-border bg-bg p-0.5 text-xs">
-                  {(
-                    [
-                      { id: "auto", label: "Auto" },
-                      { id: "on", label: "Force Basic" },
-                      { id: "off", label: "Full" }
-                    ] as const
-                  ).map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setLowEndOverride(opt.id)}
-                      className={
-                        "px-2.5 py-1 rounded-[8px] font-medium " +
-                        (lowEndOverride === opt.id ? "bg-accent text-white" : "text-muted")
-                      }
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
+              
 
               <form
                 onSubmit={(e) => {
@@ -1637,66 +1672,66 @@ export function HubApp() {
                     "hub_update_identity_and_scripture"
                   );
                 }}
-                className="pt-3 border-t border-border space-y-3"
+                className="pt-3 border-t border-[var(--rim-subtle)] space-y-3"
               >
                 <label className="block">
-                  <span className="text-xs font-semibold text-muted">Event name</span>
+                  <span className="text-xs font-semibold text-[var(--text-muted)]">Event name</span>
                   <input
                     type="text"
                     value={eventNameInput}
                     onChange={(e) => setEventNameInput(e.target.value)}
-                    className="mt-1 w-full h-10 px-3 rounded-card border border-border bg-bg"
+                    className="mt-1 w-full h-10 px-3 rounded-2xl border border-[var(--rim-subtle)] bg-[var(--surface)]"
                   />
                 </label>
                 <label className="block">
-                  <span className="text-xs font-semibold text-muted">
+                  <span className="text-xs font-semibold text-[var(--text-muted)]">
                     Scripture text (Presenter &amp; Certificates only)
                   </span>
                   <textarea
                     rows={2}
                     value={scriptureTextInput}
                     onChange={(e) => setScriptureTextInput(e.target.value)}
-                    className="mt-1 w-full p-2.5 rounded-card border border-border bg-bg text-sm"
+                    className="mt-1 w-full p-2.5 rounded-2xl border border-[var(--rim-subtle)] bg-[var(--surface)] text-sm"
                   />
                 </label>
                 <div className="grid grid-cols-2 gap-3">
                   <label className="block">
-                    <span className="text-xs font-semibold text-muted">Reference</span>
+                    <span className="text-xs font-semibold text-[var(--text-muted)]">Reference</span>
                     <input
                       type="text"
                       value={scriptureRefInput}
                       onChange={(e) => setScriptureRefInput(e.target.value)}
-                      className="mt-1 w-full h-10 px-3 rounded-card border border-border bg-bg"
+                      className="mt-1 w-full h-10 px-3 rounded-2xl border border-[var(--rim-subtle)] bg-[var(--surface)]"
                     />
                   </label>
                   <label className="block">
-                    <span className="text-xs font-semibold text-muted">Translation</span>
+                    <span className="text-xs font-semibold text-[var(--text-muted)]">Translation</span>
                     <input
                       type="text"
                       value={scriptureTransInput}
                       onChange={(e) => setScriptureTransInput(e.target.value)}
-                      className="mt-1 w-full h-10 px-3 rounded-card border border-border bg-bg"
+                      className="mt-1 w-full h-10 px-3 rounded-2xl border border-[var(--rim-subtle)] bg-[var(--surface)]"
                     />
                   </label>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-border">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-[var(--rim-subtle)]">
                   <label className="block">
-                    <span className="text-xs font-semibold text-muted">First Aid phone (tel:)</span>
+                    <span className="text-xs font-semibold text-[var(--text-muted)]">First Aid phone (tel:)</span>
                     <input
                       type="tel"
                       value={firstAidInput}
                       onChange={(e) => setFirstAidInput(e.target.value)}
                       placeholder="+91..."
-                      className="mt-1 w-full h-10 px-3 rounded-card border border-border bg-bg"
+                      className="mt-1 w-full h-10 px-3 rounded-2xl border border-[var(--rim-subtle)] bg-[var(--surface)]"
                     />
                   </label>
                   <label className="block">
-                    <span className="text-xs font-semibold text-muted">Event cutoff time</span>
+                    <span className="text-xs font-semibold text-[var(--text-muted)]">Event cutoff time</span>
                     <input
                       type="datetime-local"
                       value={cutoffInput}
                       onChange={(e) => setCutoffInput(e.target.value)}
-                      className="mt-1 w-full h-10 px-3 rounded-card border border-border bg-bg"
+                      className="mt-1 w-full h-10 px-3 rounded-2xl border border-[var(--rim-subtle)] bg-[var(--surface)]"
                     />
                   </label>
                 </div>
@@ -1711,7 +1746,7 @@ export function HubApp() {
                       "hub_update_first_aid_and_cutoff"
                     );
                   }}
-                  className="h-10 px-4 rounded-card border border-border bg-bg text-xs font-semibold"
+                  className="h-10 px-4 rounded-2xl border border-[var(--rim-subtle)] bg-[var(--surface)] text-xs font-semibold"
                 >
                   Save identity, scripture &amp; cutoff
                 </button>
@@ -1737,17 +1772,17 @@ export function HubApp() {
 
       {/* Team Detail Drawer */}
       {drawerTeam && drawerRow && (
-        <aside className="fixed inset-y-0 right-0 w-full max-w-sm bg-surface border-l border-border shadow-soft p-5 z-40 overflow-y-auto space-y-4">
+        <aside className="fixed inset-y-0 right-0 w-full max-w-sm bg-[var(--surface-strong)] border-l border-[var(--rim-subtle)]  p-5 z-40 overflow-y-auto space-y-4">
           <div className="flex items-center justify-between">
             <div>
               <h2 className="text-lg font-semibold tabular-nums">Team #{drawerTeam.number}</h2>
-              <p className="text-sm text-muted">{drawerTeam.church}</p>
+              <p className="text-sm text-[var(--text-muted)]">{drawerTeam.church}</p>
             </div>
             <button
               type="button"
               onClick={() => setDrawerTeamId(null)}
               aria-label={t("common.close")}
-              className="h-9 px-2.5 rounded-card border border-border flex items-center gap-1 text-xs"
+              className="h-9 px-2.5 rounded-[24px] border border-[var(--rim-subtle)] flex items-center gap-1 text-xs"
             >
               <X className="w-4 h-4" />
               <span>{t("common.close")}</span>
@@ -1759,10 +1794,10 @@ export function HubApp() {
               type="button"
               onClick={() => void handleToggleDuelWon(drawerTeam)}
               className={
-                "h-9 px-3 rounded-card border text-xs font-semibold " +
+                "h-9 px-3 rounded-[24px] border text-xs font-semibold " +
                 (drawerTeam.duel_won
-                  ? "border-accent bg-accent/15 text-accent"
-                  : "border-border text-muted")
+                  ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
+                  : "border-[var(--rim-subtle)] text-[var(--text-muted)]")
               }
             >
               {drawerTeam.duel_won ? "Duel Winner: YES" : "Mark Duel Winner"}
@@ -1773,7 +1808,7 @@ export function HubApp() {
                 setWithdrawTarget(drawerTeam);
                 setWithdrawReason("");
               }}
-              className="h-9 px-3 rounded-card border border-warning/40 text-warning text-xs font-semibold"
+              className="h-9 px-3 rounded-[24px] border border-[var(--warning)]/40 text-[var(--warning)] text-xs font-semibold"
             >
               {drawerTeam.withdrawn ? "Reinstate Team" : t("hub.withdraw")}
             </button>
@@ -1784,7 +1819,7 @@ export function HubApp() {
                 setDeleteReason("Remove sample/unwanted team");
                 setDeleteError(null);
               }}
-              className="h-9 px-3 rounded-card border border-danger/40 text-danger text-xs font-semibold inline-flex items-center gap-1"
+              className="h-9 px-3 rounded-[24px] border border-[var(--danger)]/40 text-[var(--danger)] text-xs font-semibold inline-flex items-center gap-1"
             >
               <Trash2 className="w-3.5 h-3.5" />
               <span>Delete Team</span>
@@ -1793,7 +1828,7 @@ export function HubApp() {
               <button
                 type="button"
                 onClick={() => void clearTeamTimestamp(drawerTeam.id, "started_at")}
-                className="h-9 px-3 rounded-card border border-border text-muted text-xs font-semibold"
+                className="h-9 px-3 rounded-[24px] border border-[var(--rim-subtle)] text-[var(--text-muted)] text-xs font-semibold"
               >
                 Clear Launch
               </button>
@@ -1802,7 +1837,7 @@ export function HubApp() {
               <button
                 type="button"
                 onClick={() => void clearTeamTimestamp(drawerTeam.id, "finished_at")}
-                className="h-9 px-3 rounded-card border border-border text-muted text-xs font-semibold"
+                className="h-9 px-3 rounded-[24px] border border-[var(--rim-subtle)] text-[var(--text-muted)] text-xs font-semibold"
               >
                 Clear Finish
               </button>
@@ -1812,22 +1847,22 @@ export function HubApp() {
           {(() => {
             const track = getQuestTrack(drawerTeam.number, drawerTeam.quest_track_id);
             return (
-              <div className="p-3 rounded-card bg-accent/10 border border-accent/30 text-xs space-y-1">
+              <div className="p-3 rounded-[24px] bg-[var(--accent-soft)] border border-[var(--accent)]/30 text-xs space-y-1">
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-accent">
+                  <span className="font-bold text-[var(--accent)]">
                     Quest Track #{track.id} · {track.zone}
                   </span>
-                  <span className="font-mono font-bold text-accent">{track.unlock_code}</span>
+                  <span className="font-mono font-bold text-[var(--accent)]">{track.unlock_code}</span>
                 </div>
-                <p className="font-semibold text-text">
+                <p className="font-semibold text-[var(--text)]">
                   {track.story} ({track.reference})
                 </p>
-                <p className="text-muted">{track.finale_task}</p>
+                <p className="text-[var(--text-muted)]">{track.finale_task}</p>
               </div>
             );
           })()}
 
-          <div className="divide-y divide-border text-sm">
+          <div className="divide-y divide-[var(--rim-subtle)] text-sm">
             {stations.map((st) => {
               const cell = drawerRow.stations[st.id];
               return (
@@ -1844,8 +1879,8 @@ export function HubApp() {
           </div>
 
           {/* Hub Notes for Team */}
-          <div className="pt-3 border-t border-border space-y-2">
-            <h3 className="text-xs font-semibold uppercase text-muted">Hub Notes</h3>
+          <div className="pt-3 border-t border-[var(--rim-subtle)] space-y-2">
+            <h3 className="text-xs font-semibold uppercase text-[var(--text-muted)]">Hub Notes</h3>
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
@@ -1866,12 +1901,12 @@ export function HubApp() {
                 value={newNoteText}
                 onChange={(e) => setNewNoteText(e.target.value)}
                 placeholder="Add private Hub note..."
-                className="flex-1 h-9 px-2.5 rounded-card border border-border bg-bg text-xs"
+                className="flex-1 h-9 px-2.5 rounded-2xl border border-[var(--rim-subtle)] bg-[var(--surface)] text-xs"
               />
               <button
                 type="submit"
                 disabled={!newNoteText.trim()}
-                className="h-9 px-2.5 rounded-card bg-accent text-white text-xs font-semibold inline-flex items-center gap-1 disabled:opacity-40"
+                className="h-9 px-2.5 rounded-[24px] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] text-xs font-semibold inline-flex items-center gap-1 disabled:opacity-40"
               >
                 <MessageSquarePlus className="w-3.5 h-3.5" />
               </button>
@@ -1880,9 +1915,9 @@ export function HubApp() {
               {hubNotes
                 .filter((n) => n.team_id === drawerTeam.id)
                 .map((n) => (
-                  <div key={n.id} className="p-2 rounded-card bg-bg border border-border">
+                  <div key={n.id} className="p-2 rounded-[24px] bg-[var(--surface)] border border-[var(--rim-subtle)]">
                     <p>{n.text}</p>
-                    <p className="text-[10px] text-muted tabular-nums mt-0.5">
+                    <p className="text-[10px] text-[var(--text-muted)] tabular-nums mt-0.5">
                       {new Date(n.created_at).toLocaleTimeString()}
                     </p>
                   </div>
@@ -1901,39 +1936,39 @@ export function HubApp() {
         >
           <form
             onSubmit={handleConfirmDeleteTeam}
-            className="w-full max-w-md bg-surface border border-border rounded-card p-5 shadow-soft space-y-4"
+            className="w-full max-w-md glass-card p-5  space-y-4"
           >
-            <h2 className="text-base font-semibold text-danger">
+            <h2 className="text-base font-semibold text-[var(--danger)]">
               Delete Team #{deleteTarget.number} ({deleteTarget.church})?
             </h2>
-            <p className="text-sm text-muted">
+            <p className="text-sm text-[var(--text-muted)]">
               This permanently deletes the team and any attempts recorded for them so your event roster
               stays clean. Use Withdraw instead if you want to keep their historical record.
             </p>
             <label className="block text-sm">
-              <span className="text-muted">{t("hub.reason_label")}</span>
+              <span className="text-[var(--text-muted)]">{t("hub.reason_label")}</span>
               <input
                 type="text"
                 required
                 value={deleteReason}
                 onChange={(e) => setDeleteReason(e.target.value)}
                 placeholder={t("hub.reason_required")}
-                className="mt-1 w-full h-11 px-3 rounded-card border border-border bg-bg"
+                className="mt-1 w-full h-11 px-3 rounded-2xl border border-[var(--rim-subtle)] bg-[var(--surface)]"
               />
             </label>
-            {deleteError && <p className="text-xs text-danger font-medium">{deleteError}</p>}
+            {deleteError && <p className="text-xs text-[var(--danger)] font-medium">{deleteError}</p>}
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setDeleteTarget(null)}
-                className="h-10 px-4 rounded-card border border-border text-sm font-medium"
+                className="h-10 px-4 rounded-[24px] border border-[var(--rim-subtle)] text-sm font-medium"
               >
                 {t("common.cancel")}
               </button>
               <button
                 type="submit"
                 disabled={!deleteReason.trim()}
-                className="h-10 px-4 rounded-card bg-danger text-white text-sm font-semibold disabled:opacity-50"
+                className="h-10 px-4 rounded-[24px] bg-[var(--danger)] text-white text-sm font-semibold disabled:opacity-50"
               >
                 Delete permanently
               </button>
@@ -1951,33 +1986,33 @@ export function HubApp() {
         >
           <form
             onSubmit={handleConfirmWithdraw}
-            className="w-full max-w-md bg-surface border border-border rounded-card p-5 shadow-soft space-y-4"
+            className="w-full max-w-md glass-card p-5  space-y-4"
           >
             <h2 className="text-base font-semibold">
               {withdrawTarget.withdrawn ? "Reinstate" : t("hub.withdraw")} · Team #
               {withdrawTarget.number}
             </h2>
-            <p className="text-sm text-muted">
+            <p className="text-sm text-[var(--text-muted)]">
               {withdrawTarget.withdrawn
                 ? "Reinstating this team includes them in the leaderboard and Final N."
                 : "Withdrawing this team excludes them from the leaderboard and Final N."}
             </p>
             <label className="block text-sm">
-              <span className="text-muted">{t("hub.reason_label")}</span>
+              <span className="text-[var(--text-muted)]">{t("hub.reason_label")}</span>
               <input
                 type="text"
                 required
                 value={withdrawReason}
                 onChange={(e) => setWithdrawReason(e.target.value)}
                 placeholder={t("hub.reason_required")}
-                className="mt-1 w-full h-11 px-3 rounded-card border border-border bg-bg"
+                className="mt-1 w-full h-11 px-3 rounded-2xl border border-[var(--rim-subtle)] bg-[var(--surface)]"
               />
             </label>
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setWithdrawTarget(null)}
-                className="h-10 px-4 rounded-card border border-border text-sm font-medium"
+                className="h-10 px-4 rounded-[24px] border border-[var(--rim-subtle)] text-sm font-medium"
               >
                 {t("common.cancel")}
               </button>
@@ -1985,8 +2020,8 @@ export function HubApp() {
                 type="submit"
                 disabled={!withdrawReason.trim()}
                 className={
-                  "h-10 px-4 rounded-card text-white text-sm font-semibold disabled:opacity-50 " +
-                  (withdrawTarget.withdrawn ? "bg-success" : "bg-danger")
+                  "h-10 px-4 rounded-[24px] text-white text-sm font-semibold disabled:opacity-50 " +
+                  (withdrawTarget.withdrawn ? "bg-success" : "bg-[var(--danger)]")
                 }
               >
                 {t("common.save")}
@@ -2005,18 +2040,18 @@ export function HubApp() {
         >
           <form
             onSubmit={handleSaveAttemptEdit}
-            className="w-full max-w-md bg-surface border border-border rounded-card p-5 shadow-soft space-y-4"
+            className="w-full max-w-md glass-card p-5  space-y-4"
           >
             <h2 className="text-base font-semibold">
               {t("common.edit")} · Stn {editingAttempt.station_id}
             </h2>
             <div className="space-y-3 text-sm">
               <label className="block">
-                <span className="text-muted">Outcome</span>
+                <span className="text-[var(--text-muted)]">Outcome</span>
                 <select
                   value={editCompleted ? "true" : "false"}
                   onChange={(e) => setEditCompleted(e.target.value === "true")}
-                  className="mt-1 w-full h-11 px-3 rounded-card border border-border bg-bg"
+                  className="mt-1 w-full h-11 px-3 rounded-2xl border border-[var(--rim-subtle)] bg-[var(--surface)]"
                 >
                   <option value="true">{t("host.completed")}</option>
                   <option value="false">{t("host.dnf")}</option>
@@ -2024,17 +2059,17 @@ export function HubApp() {
               </label>
               <div className="grid grid-cols-2 gap-3">
                 <label className="block">
-                  <span className="text-muted">Time (ms)</span>
+                  <span className="text-[var(--text-muted)]">Time (ms)</span>
                   <input
                     type="number"
                     min={0}
                     value={editTimeMs}
                     onChange={(e) => setEditTimeMs(e.target.value)}
-                    className="mt-1 w-full h-11 px-3 rounded-card border border-border bg-bg tabular-nums"
+                    className="mt-1 w-full h-11 px-3 rounded-2xl border border-[var(--rim-subtle)] bg-[var(--surface)] tabular-nums"
                   />
                 </label>
                 <label className="block">
-                  <span className="text-muted">Progress / Count</span>
+                  <span className="text-[var(--text-muted)]">Progress / Count</span>
                   <input
                     type="number"
                     step="any"
@@ -2042,16 +2077,16 @@ export function HubApp() {
                     value={editProgress}
                     onChange={(e) => setEditProgress(e.target.value)}
                     placeholder="Empty = null"
-                    className="mt-1 w-full h-11 px-3 rounded-card border border-border bg-bg tabular-nums"
+                    className="mt-1 w-full h-11 px-3 rounded-2xl border border-[var(--rim-subtle)] bg-[var(--surface)] tabular-nums"
                   />
                 </label>
               </div>
               <label className="block">
-                <span className="text-muted">Bonus</span>
+                <span className="text-[var(--text-muted)]">Bonus</span>
                 <select
                   value={editBonus}
                   onChange={(e) => setEditBonus(e.target.value)}
-                  className="mt-1 w-full h-11 px-3 rounded-card border border-border bg-bg"
+                  className="mt-1 w-full h-11 px-3 rounded-2xl border border-[var(--rim-subtle)] bg-[var(--surface)]"
                 >
                   <option value="null">N/A</option>
                   <option value="true">{t("common.correct")}</option>
@@ -2067,14 +2102,14 @@ export function HubApp() {
                 <span>{t("common.void")}</span>
               </label>
               <label className="block">
-                <span className="text-muted">{t("hub.reason_label")}</span>
+                <span className="text-[var(--text-muted)]">{t("hub.reason_label")}</span>
                 <input
                   type="text"
                   required
                   value={editReason}
                   onChange={(e) => setEditReason(e.target.value)}
                   placeholder={t("hub.reason_required")}
-                  className="mt-1 w-full h-11 px-3 rounded-card border border-border bg-bg"
+                  className="mt-1 w-full h-11 px-3 rounded-2xl border border-[var(--rim-subtle)] bg-[var(--surface)]"
                 />
               </label>
             </div>
@@ -2082,14 +2117,14 @@ export function HubApp() {
               <button
                 type="button"
                 onClick={() => setEditingAttempt(null)}
-                className="h-11 px-4 rounded-card border border-border text-sm font-medium"
+                className="h-11 px-4 rounded-[24px] border border-[var(--rim-subtle)] text-sm font-medium"
               >
                 {t("common.cancel")}
               </button>
               <button
                 type="submit"
                 disabled={!editReason.trim()}
-                className="h-11 px-4 rounded-card bg-accent text-white text-sm font-semibold disabled:opacity-50"
+                className="h-11 px-4 rounded-[24px] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] text-sm font-semibold disabled:opacity-50"
               >
                 {t("common.save")}
               </button>
@@ -2107,17 +2142,17 @@ export function HubApp() {
           onClick={() => setMoreMenuOpen(false)}
         >
           <div
-            className="w-full bg-surface border-t border-border rounded-t-card p-4 safe-pb space-y-2"
+            className="w-full bg-[var(--surface-strong)] border-t border-[var(--rim-subtle)] rounded-t-card p-4 safe-pb space-y-2"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between pb-2 border-b border-border">
+            <div className="flex items-center justify-between pb-2 border-b border-[var(--rim-subtle)]">
               <span className="text-sm font-semibold">
                 Hub Menu ({settings?.event_state?.toUpperCase() ?? "PRACTICE"})
               </span>
               <button
                 type="button"
                 onClick={() => setMoreMenuOpen(false)}
-                className="h-8 px-2.5 rounded-card border border-border text-xs"
+                className="h-8 px-2.5 rounded-[24px] border border-[var(--rim-subtle)] text-xs"
               >
                 {t("common.close")}
               </button>
@@ -2134,8 +2169,8 @@ export function HubApp() {
                     setMoreMenuOpen(false);
                   }}
                   className={
-                    "w-full flex items-center gap-3 px-3 py-3 rounded-card text-sm font-medium " +
-                    (active ? "bg-accent text-white" : "bg-bg text-text")
+                    "w-full flex items-center gap-3 px-3 py-3 rounded-[24px] text-sm font-medium " +
+                    (active ? "bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]" : "bg-[var(--surface)] text-[var(--text)]")
                   }
                 >
                   <Icon className="w-4 h-4" />
@@ -2149,7 +2184,7 @@ export function HubApp() {
                 clearSession();
                 router.replace("/login");
               }}
-              className="w-full flex items-center gap-3 px-3 py-3 rounded-card text-sm font-medium text-danger bg-danger/10"
+              className="w-full flex items-center gap-3 px-3 py-3 rounded-[24px] text-sm font-medium text-[var(--danger)] bg-[var(--danger-soft)]"
             >
               <LogOut className="w-4 h-4" />
               <span>{t("common.sign_out")}</span>
@@ -2182,22 +2217,22 @@ export function HubApp() {
               await loadAll(session);
             }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-surface border border-border rounded-card p-5 shadow-soft space-y-4"
+            className="w-full max-w-md glass-card p-5  space-y-4"
           >
             <h2 className="text-base font-bold">
               Reassign Attempt · Station {reassignAttempt.station_id}
             </h2>
-            <p className="text-xs text-muted">
+            <p className="text-xs text-[var(--text-muted)]">
               Moves this scored attempt to the correct team and logs the old → new JSON in{" "}
               <code>attempt_edits</code>.
             </p>
             <label className="block text-xs">
-              <span className="font-semibold text-muted">Target Team</span>
+              <span className="font-semibold text-[var(--text-muted)]">Target Team</span>
               <select
                 required
                 value={reassignTargetTeamId}
                 onChange={(e) => setReassignTargetTeamId(e.target.value)}
-                className="mt-1 w-full h-10 px-3 rounded-card border border-border bg-bg text-sm"
+                className="mt-1 w-full h-10 px-3 rounded-2xl border border-[var(--rim-subtle)] bg-[var(--surface)] text-sm"
               >
                 <option value="">Select team...</option>
                 {teams
@@ -2210,28 +2245,28 @@ export function HubApp() {
               </select>
             </label>
             <label className="block text-xs">
-              <span className="font-semibold text-muted">Reason (required)</span>
+              <span className="font-semibold text-[var(--text-muted)]">Reason (required)</span>
               <input
                 type="text"
                 required
                 value={reassignReason}
                 onChange={(e) => setReassignReason(e.target.value)}
                 placeholder="e.g. Scanned Team #4 badge instead of Team #5"
-                className="mt-1 w-full h-10 px-3 rounded-card border border-border bg-bg text-sm"
+                className="mt-1 w-full h-10 px-3 rounded-2xl border border-[var(--rim-subtle)] bg-[var(--surface)] text-sm"
               />
             </label>
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setReassignAttempt(null)}
-                className="h-10 px-4 rounded-card border border-border text-xs"
+                className="h-10 px-4 rounded-[24px] border border-[var(--rim-subtle)] text-xs"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={!reassignTargetTeamId || !reassignReason.trim()}
-                className="h-10 px-4 rounded-card bg-accent text-white text-xs font-semibold disabled:opacity-40"
+                className="h-10 px-4 rounded-[24px] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] text-xs font-semibold disabled:opacity-40"
               >
                 Reassign &amp; Log
               </button>
@@ -2239,6 +2274,18 @@ export function HubApp() {
           </form>
         </div>
       )}
+
+      <HubMoreSheet
+        open={moreOpen}
+        onClose={() => setMoreOpen(false)}
+        activeTab={tab}
+        isPracticeMode={(settings?.event_state ?? "practice") === "practice"}
+        onSelectTab={(next: HubMoreTabId) => setTab(next)}
+        onSignOut={() => {
+          clearSession();
+          router.replace("/login");
+        }}
+      />
 
       <HubPreflightModal
         open={preflightOpen}
@@ -2269,37 +2316,28 @@ export function HubApp() {
       />
 
       {/* Mobile / Tablet bottom tab bar (<1024px) */}
-      <nav className="lg:hidden fixed bottom-0 inset-x-0 bg-surface border-t border-border safe-pb flex justify-around px-1 pt-1 z-30">
-        {primaryMobileTabs.map((item) => {
-          const Icon = item.icon;
-          const active = tab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setTab(item.id)}
-              className={
-                "flex flex-col items-center gap-0.5 py-1.5 px-2 text-[11px] font-medium " +
-                (active ? "text-accent" : "text-muted")
-              }
-            >
-              <Icon className="w-4 h-4" />
-              <span>{item.label}</span>
-            </button>
-          );
-        })}
-        <button
-          type="button"
-          onClick={() => setMoreMenuOpen(true)}
-          className={
-            "flex flex-col items-center gap-0.5 py-1.5 px-2 text-[11px] font-medium " +
-            (isOverflowTabActive || moreMenuOpen ? "text-accent" : "text-muted")
+      <div className="lg:hidden">
+        <BottomNav
+          activeId={moreOpen ? "more" : mobileActiveNavId}
+          items={
+            [
+              { id: "leaderboard", label: "Board", icon: <Trophy className="w-4 h-4" /> },
+              { id: "dispatch", label: "Dispatch", icon: <Radio className="w-4 h-4" /> },
+              { id: "teams", label: "Teams", icon: <Users className="w-4 h-4" /> },
+              { id: "stations", label: "Stations", icon: <Sliders className="w-4 h-4" /> },
+              { id: "more", label: "More", icon: <Menu className="w-4 h-4" /> }
+            ] as BottomNavItem[]
           }
-        >
-          <Menu className="w-4 h-4" />
-          <span>More</span>
-        </button>
-      </nav>
+          onSelect={(id) => {
+            if (id === "more") {
+              setMoreOpen(true);
+            } else {
+              setMoreOpen(false);
+              setTab(id as HubTab);
+            }
+          }}
+        />
+      </div>
     </div>
   );
 }

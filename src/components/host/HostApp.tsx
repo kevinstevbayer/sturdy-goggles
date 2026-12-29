@@ -61,10 +61,10 @@ import { QrScanner } from "@/components/qr/QrScanner";
 import { ResetPanel, type InboundTeamInfo } from "@/components/host/ResetPanel";
 import { BrandMark } from "@/components/ui/BrandMark";
 import { TimerRing } from "@/components/host/TimerRing";
+import { EclipseToggle, SilkBackground, StatusPill, SunlightToggle } from "@/components/glass";
 import { buildPanicOutboxBundle } from "@/lib/offline/deadLetter";
 import { evaluateHostScanGuards, type ScanGuardEvaluation } from "@/lib/ops/scanGuards";
 import { useThemeAndContrast } from "@/lib/motion";
-import { ExperienceToggle } from "@/components/ui/ExperienceToggle";
 import { SessionBanners } from "@/components/ui/SessionBanners";
 import { useDeviceHealth } from "@/lib/ops/useDeviceHealth";
 import { useSwUpdate } from "@/lib/ops/useSwUpdate";
@@ -208,7 +208,7 @@ export function HostApp() {
   const bonusHideTimerRef = useRef<number | null>(null);
 
   // Phase C Host Ergonomics, Outbox Viewer & Training Team #000
-  const { theme, contrast, setTheme, setContrast } = useThemeAndContrast();
+  const { contrast, setContrast } = useThemeAndContrast();
   const [leftHanded, setLeftHanded] = useState(false);
   const [largeText, setLargeText] = useState(false);
   const [prefsOpen, setPrefsOpen] = useState(false);
@@ -1102,10 +1102,10 @@ export function HostApp() {
 
   const remainingMs = Math.max(0, capMs - elapsedMs);
   const runningBgClass = useMemo(() => {
-    if (phase !== "running") return "bg-bg";
+    if (phase !== "running") return "bg-[var(--surface)]";
     if (capFlash || remainingMs <= 0) return "bg-danger/20";
     if (remainingMs <= 10_000) return "bg-warning/20";
-    return "bg-success/15";
+    return "bg-[var(--success-soft)]";
   }, [phase, capFlash, remainingMs]);
 
   const notEnoughHoverTime = remainingMs < hoverHoldMs;
@@ -1138,7 +1138,7 @@ export function HostApp() {
       {shouldShowWakeLockBanner({ shouldHold: shouldHoldWakeLock, wakeLockActive }) && (
         <div
           role="status"
-          className="bg-warning/15 border-b border-warning/40 px-4 py-2 text-xs text-warning flex flex-wrap items-center justify-between gap-2"
+          className="bg-[var(--warning-soft)] border-b border-warning/40 px-4 py-2 text-xs text-[var(--warning)] flex flex-wrap items-center justify-between gap-2"
         >
           <span className="font-semibold inline-flex items-center gap-1.5">
             <AlertTriangle className="w-4 h-4 shrink-0" />
@@ -1147,7 +1147,7 @@ export function HostApp() {
           <button
             type="button"
             onClick={() => void reacquireWakeLock()}
-            className="h-8 px-3 rounded-card bg-warning text-white font-semibold"
+            className="h-8 px-3 rounded-2xl bg-warning text-white font-semibold"
           >
             Keep Awake · விழித்திரு
           </button>
@@ -1164,9 +1164,9 @@ export function HostApp() {
         </div>
       )}
 
-      <header className="safe-pt px-4 pb-3 border-b border-border bg-surface flex items-center justify-between gap-2">
+      <header className="flex-wrap max-w-full overflow-x-hidden safe-pt px-4 pb-3 border-b border-[var(--rim-subtle)] bg-[var(--surface-strong)] flex items-center justify-between gap-2">
         <div className="min-w-0">
-          <p className="text-xs text-muted font-medium">Station {session.station_id}</p>
+          <p className="text-xs text-[var(--text-muted)] font-medium">Station {session.station_id}</p>
           <h1 className="text-base font-semibold truncate">{station?.name ?? t("common.loading")}</h1>
         </div>
         <div className="flex items-center gap-2">
@@ -1185,7 +1185,7 @@ export function HostApp() {
             }}
             title="Hold 1 second for Emergency alert"
             aria-label="Hold 1 second for Emergency alert"
-            className="h-9 px-2 rounded-card border border-danger/50 bg-danger/10 text-danger text-xs font-semibold inline-flex items-center gap-1"
+            className="h-9 px-2 rounded-2xl border border-danger/50 bg-[var(--danger-soft)] text-[var(--danger)] text-xs font-semibold inline-flex items-center gap-1"
           >
             <ShieldAlert className="w-3.5 h-3.5" />
             <span>SOS</span>
@@ -1194,7 +1194,7 @@ export function HostApp() {
             type="button"
             onClick={() => setHelpSheetOpen(true)}
             aria-label="Need help"
-            className="h-9 px-2 rounded-card border border-border text-muted text-xs inline-flex items-center gap-1"
+            className="h-9 px-2 rounded-2xl border border-[var(--rim-subtle)] text-[var(--text-muted)] text-xs inline-flex items-center gap-1"
           >
             <HelpCircle className="w-3.5 h-3.5" />
           </button>
@@ -1209,10 +1209,10 @@ export function HostApp() {
             }}
             aria-label="Pause station"
             className={
-              "h-9 px-2 rounded-card border text-xs inline-flex items-center gap-1 " +
+              "h-9 px-2 rounded-2xl border text-xs inline-flex items-center gap-1 " +
               (stationAdmin && stationAdmin.state !== "open"
-                ? "border-warning bg-warning/15 text-warning font-semibold"
-                : "border-border text-muted")
+                ? "border-warning bg-[var(--warning-soft)] text-[var(--warning)] font-semibold"
+                : "border-[var(--rim-subtle)] text-[var(--text-muted)]")
             }
           >
             <Pause className="w-3.5 h-3.5" />
@@ -1224,14 +1224,14 @@ export function HostApp() {
               setPrefsOpen(true);
             }}
             aria-label="Display & Outbox"
-            className="h-9 px-2 rounded-card border border-border text-muted text-xs inline-flex items-center gap-1"
+            className="h-9 px-2 rounded-2xl border border-[var(--rim-subtle)] text-[var(--text-muted)] text-xs inline-flex items-center gap-1"
           >
             <SlidersHorizontal className="w-3.5 h-3.5" />
           </button>
           <span
             className={
               "inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium " +
-              (online ? "bg-success/15 text-success" : "bg-danger/15 text-danger")
+              (online ? "bg-[var(--success-soft)] text-[var(--success)]" : "bg-[var(--danger-soft)] text-[var(--danger)]")
             }
           >
             {online ? <Wifi className="w-3.5 h-3.5" /> : <CloudOff className="w-3.5 h-3.5" />}
@@ -1246,8 +1246,8 @@ export function HostApp() {
               type="button"
               onClick={() => setPracticeMode((p) => !p)}
               className={
-                "h-9 px-3 rounded-card border text-xs font-medium " +
-                (practiceMode ? "border-warning bg-warning/15 text-warning" : "border-border text-muted")
+                "h-9 px-3 rounded-2xl border text-xs font-medium " +
+                (practiceMode ? "border-warning bg-[var(--warning-soft)] text-[var(--warning)]" : "border-[var(--rim-subtle)] text-[var(--text-muted)]")
               }
             >
               {t("host.practice_mode")}
@@ -1260,7 +1260,7 @@ export function HostApp() {
               router.replace("/login");
             }}
             aria-label={t("common.sign_out")}
-            className="h-9 px-2.5 rounded-card border border-border text-muted flex items-center gap-1 text-xs"
+            className="h-9 px-2.5 rounded-2xl border border-[var(--rim-subtle)] text-[var(--text-muted)] flex items-center gap-1 text-xs"
           >
             <LogOut className="w-3.5 h-3.5" />
             <span>{t("common.sign_out")}</span>
@@ -1279,10 +1279,10 @@ export function HostApp() {
             className={
               "px-4 py-2 text-xs flex items-center justify-between gap-2 border-b " +
               (b.kind === "alert"
-                ? "bg-danger/15 border-danger/40 text-danger"
+                ? "bg-[var(--danger-soft)] border-danger/40 text-[var(--danger)]"
                 : b.kind === "hold"
-                  ? "bg-warning/15 border-warning/40 text-warning"
-                  : "bg-accent/10 border-accent/30 text-accent")
+                  ? "bg-[var(--warning-soft)] border-warning/40 text-[var(--warning)]"
+                  : "bg-[var(--accent-soft)] border-[var(--accent)]/30 text-[var(--accent)]")
             }
           >
             <span className="font-semibold">{b.text}</span>
@@ -1290,7 +1290,7 @@ export function HostApp() {
               <button
                 type="button"
                 onClick={() => void handleAckBroadcast(b.id)}
-                className="h-8 px-3 rounded-card bg-accent text-white font-semibold shrink-0"
+                className="h-8 px-3 rounded-2xl bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] font-semibold shrink-0"
               >
                 Acknowledge
               </button>
@@ -1299,7 +1299,7 @@ export function HostApp() {
         ))}
 
       {stationAdmin && stationAdmin.state !== "open" && (
-        <div className="bg-warning/15 border-b border-warning/40 px-4 py-2 text-xs text-warning flex items-center justify-between gap-2">
+        <div className="bg-[var(--warning-soft)] border-b border-warning/40 px-4 py-2 text-xs text-[var(--warning)] flex items-center justify-between gap-2">
           <span className="font-semibold">
             Station {stationAdmin.state.toUpperCase()}
             {stationAdmin.reason ? ": " + stationAdmin.reason : ""}
@@ -1308,7 +1308,7 @@ export function HostApp() {
             <button
               type="button"
               onClick={() => void handleTogglePause("open", null)}
-              className="h-8 px-3 rounded-card bg-warning text-white font-semibold"
+              className="h-8 px-3 rounded-2xl bg-warning text-white font-semibold"
             >
               Resume
             </button>
@@ -1318,7 +1318,7 @@ export function HostApp() {
 
       {/* Non-retriable outbox conflict banner */}
       {conflicts.length > 0 && (
-        <div className="bg-danger/15 border-b border-danger/40 px-4 py-2.5 text-xs text-danger space-y-1.5">
+        <div className="bg-[var(--danger-soft)] border-b border-danger/40 px-4 py-2.5 text-xs text-[var(--danger)] space-y-1.5">
           {conflicts.map((c) => (
             <div key={c.id} className="flex items-center justify-between gap-2">
               <span className="font-medium truncate">
@@ -1340,30 +1340,30 @@ export function HostApp() {
       )}
 
       {/* Main zone */}
-      <main className="flex-1 p-4 flex flex-col justify-between max-w-md w-full mx-auto gap-4">
+      <main className="w-full max-w-full overflow-x-hidden flex-1 p-4 flex flex-col justify-between max-w-md w-full mx-auto gap-4">
         {!station ? (
-          <p className="text-sm text-muted text-center my-auto">{t("host.no_station_config")}</p>
+          <p className="text-sm text-[var(--text-muted)] text-center my-auto">{t("host.no_station_config")}</p>
         ) : phase === "scan" || phase === "reset" ? (
           <div className="space-y-4">
             {handoffClue && (
-              <div className="bg-accent/10 border-2 border-accent rounded-card p-4 shadow-soft space-y-2.5">
+              <div className="bg-[var(--accent-soft)] border-2 border-[var(--accent)] rounded-2xl p-4  space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold uppercase text-accent">
+                  <span className="text-xs font-bold uppercase text-[var(--accent)]">
                     Hand Clue to Team #{handoffClue.teamNumber} (Track #{handoffClue.trackId})
                   </span>
-                  <span className="px-2 py-0.5 rounded bg-accent text-white text-[11px] font-bold">
+                  <span className="px-2 py-0.5 rounded bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] text-[11px] font-bold">
                     Envelope #{handoffClue.trackId}-S{station.id}
                   </span>
                 </div>
-                <p className="text-sm font-medium text-text bg-surface border border-border rounded-card p-3">
+                <p className="text-sm font-medium text-[var(--text)] glass-card p-3">
                   {handoffClue.clue}
                 </p>
                 <div
                   className={
-                    "rounded-card px-3.5 py-2.5 text-xs font-bold flex items-center justify-between gap-2 " +
+                    "rounded-2xl px-3.5 py-2.5 text-xs font-bold flex items-center justify-between gap-2 " +
                     (handoffClue.nextStationId === 6
                       ? "bg-success text-white"
-                      : "bg-surface border-2 border-success text-success")
+                      : "bg-[var(--surface-strong)] border-2 border-success text-[var(--success)]")
                   }
                 >
                   <span>
@@ -1375,7 +1375,7 @@ export function HostApp() {
                 <button
                   type="button"
                   onClick={() => setHandoffClue(null)}
-                  className="w-full h-10 rounded-card bg-accent text-white text-xs font-semibold"
+                  className="w-full h-10 rounded-2xl bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] text-xs font-semibold"
                 >
                   Clue handed to team
                 </button>
@@ -1408,15 +1408,15 @@ export function HostApp() {
               <button
                 type="button"
                 onClick={() => setCameraOpen(true)}
-                className="w-full h-14 rounded-card bg-accent text-white font-semibold inline-flex items-center justify-center gap-2"
+                className="w-full h-14 rounded-2xl bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] font-semibold inline-flex items-center justify-center gap-2"
               >
                 <Camera className="w-5 h-5" />
                 <span>{t("host.scan_camera")}</span>
               </button>
             )}
 
-            <div className="bg-surface border border-border rounded-card p-4 shadow-soft space-y-3">
-              <label htmlFor="team-num-input" className="block text-xs font-semibold text-muted">
+            <div className="glass-card p-4  space-y-3">
+              <label htmlFor="team-num-input" className="block text-xs font-semibold text-[var(--text-muted)]">
                 {t("host.scan_title")}
               </label>
               <div className="flex gap-2">
@@ -1427,18 +1427,18 @@ export function HostApp() {
                   value={teamInput}
                   onChange={(e) => setTeamInput(e.target.value.replace(/\D/g, ""))}
                   placeholder={t("host.team_placeholder")}
-                  className="flex-1 h-14 px-4 rounded-card border border-border bg-bg text-text text-xl font-semibold text-center tabular-nums"
+                  className="flex-1 h-14 px-4 rounded-2xl border border-[var(--rim-subtle)] bg-[var(--surface-strong)] text-[var(--text)] text-xl font-semibold text-center tabular-nums"
                 />
                 <button
                   type="button"
                   onClick={handleLookupNumber}
-                  className="h-14 px-5 rounded-card border border-border bg-surface font-semibold"
+                  className="h-14 px-5 glass-card font-semibold"
                 >
                   {t("host.lookup")}
                 </button>
               </div>
               {lookupError && (
-                <p role="alert" className="text-sm font-medium text-danger">
+                <p role="alert" className="text-sm font-medium text-[var(--danger)]">
                   {lookupError}
                 </p>
               )}
@@ -1470,7 +1470,7 @@ export function HostApp() {
                     setWrongStationWarn(false);
                     setPhase("ready");
                   }}
-                  className="w-full h-11 rounded-card border border-dashed border-accent/60 text-accent text-xs font-semibold"
+                  className="w-full h-11 rounded-2xl border border-dashed border-[var(--accent)]/60 text-[var(--accent)] text-xs font-semibold"
                 >
                   Run Training Team #000 (Local Practice)
                 </button>
@@ -1479,42 +1479,42 @@ export function HostApp() {
           </div>
         ) : phase === "ready" && selectedTeam ? (
           <>
-            <div className="bg-surface border border-border rounded-card p-5 shadow-soft space-y-3">
+            <div className="glass-card p-5  space-y-3">
               <div className="flex items-baseline justify-between">
                 <span className="text-3xl font-bold tabular-nums">Team #{selectedTeam.number}</span>
-                <span className="text-sm font-medium text-muted">
+                <span className="text-sm font-medium text-[var(--text-muted)]">
                   {t("host.route_label")} {String.fromCharCode(65 + (((selectedTeam.route % 5) + 5) % 5))}
                 </span>
               </div>
               <p className="text-base font-medium">{selectedTeam.church}</p>
               {station.id === 7 && stampedVariant && (
-                <p className="text-sm font-medium text-accent">
+                <p className="text-sm font-medium text-[var(--accent)]">
                   {t("host.variant_label")}: {stampedVariant}
                 </p>
               )}
               {wrongStationWarn && (
-                <div className="flex items-center gap-2 p-3 rounded-card bg-warning/15 text-warning text-sm font-medium">
+                <div className="flex items-center gap-2 p-3 rounded-2xl bg-[var(--warning-soft)] text-[var(--warning)] text-sm font-medium">
                   <AlertTriangle className="w-4 h-4 shrink-0" />
                   <span>{t("host.wrong_station")}</span>
                 </div>
               )}
-              <p className="text-sm text-muted pt-2 border-t border-border">{station.rule}</p>
+              <p className="text-sm text-[var(--text-muted)] pt-2 border-t border-[var(--rim-subtle)]">{station.rule}</p>
               {station.id === 6 && (() => {
                 const track: QuestTrack = getQuestTrack(selectedTeam.number, selectedTeam.quest_track_id);
                 return (
-                  <div className="mt-3 p-3.5 rounded-card bg-accent/10 border border-accent/40 space-y-2 text-xs">
+                  <div className="mt-3 p-3.5 rounded-2xl bg-[var(--accent-soft)] border border-[var(--accent)]/40 space-y-2 text-xs">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-bold text-accent uppercase">
+                      <span className="font-bold text-[var(--accent)] uppercase">
                         Finale Track #{track.id} · {track.zone}
                       </span>
-                      <span className="px-2 py-0.5 rounded bg-accent text-white font-mono font-bold">
+                      <span className="px-2 py-0.5 rounded bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] font-mono font-bold">
                         {track.unlock_code}
                       </span>
                     </div>
-                    <p className="text-sm font-bold text-text">
+                    <p className="text-sm font-bold text-[var(--text)]">
                       Expected Story: {track.story} ({track.reference})
                     </p>
-                    <p className="text-text leading-relaxed">
+                    <p className="text-[var(--text)] leading-relaxed">
                       <strong>Unique Task:</strong> {track.finale_task}
                     </p>
                   </div>
@@ -1526,14 +1526,14 @@ export function HostApp() {
               <button
                 type="button"
                 onClick={() => void handleCancelBeforeStart()}
-                className="h-14 rounded-card border border-border bg-surface text-text font-semibold"
+                className="h-14 glass-card text-[var(--text)] font-semibold"
               >
                 {t("common.cancel")}
               </button>
               <button
                 type="button"
                 onClick={() => void handleStart()}
-                className="col-span-2 h-14 rounded-card bg-success text-white font-semibold flex items-center justify-center gap-2"
+                className="col-span-2 h-14 rounded-2xl bg-success text-white font-semibold flex items-center justify-center gap-2"
               >
                 <Play className="w-5 h-5" />
                 <span>{t("common.start")}</span>
@@ -1543,7 +1543,7 @@ export function HostApp() {
         ) : phase === "running" && selectedTeam ? (
           <>
             <div className="text-center space-y-2 pt-4">
-              <p className="text-sm font-medium text-muted">
+              <p className="text-sm font-medium text-[var(--text-muted)]">
                 Team #{selectedTeam.number} · {selectedTeam.church}
               </p>
               <TimerRing
@@ -1560,7 +1560,7 @@ export function HostApp() {
                 const f = computeFoulPenalty(station.helpers, counters);
                 if (f.foulPenaltyS <= 0) return null;
                 return (
-                  <p className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-danger/15 text-danger text-xs font-bold tabular-nums">
+                  <p className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--danger-soft)] text-[var(--danger)] text-xs font-bold tabular-nums">
                     +{f.foulPenaltyS}s foul penalty ({f.foulCount} {f.foulCount === 1 ? "foul" : "fouls"})
                   </p>
                 );
@@ -1568,13 +1568,13 @@ export function HostApp() {
 
               {station.widget === "counter_countdown" && (
                 <div className="pt-4">
-                  <p className="text-5xl font-bold tabular-nums text-accent">{countValue}</p>
+                  <p className="text-5xl font-bold tabular-nums text-[var(--accent)]">{countValue}</p>
                 </div>
               )}
 
               {station.widget === "hover_hold" && hoverStartedAtMs !== null && (
-                <div className="mt-4 p-4 rounded-card bg-accent/15 border border-accent">
-                  <p className="text-4xl font-bold tabular-nums text-accent">
+                <div className="mt-4 p-4 rounded-2xl bg-[var(--accent-soft)] border border-[var(--accent)]">
+                  <p className="text-4xl font-bold tabular-nums text-[var(--accent)]">
                     {(hoverRemainingMs / 1000).toFixed(1)}s
                   </p>
                 </div>
@@ -1583,15 +1583,15 @@ export function HostApp() {
               {station.id === 6 && (() => {
                 const track: QuestTrack = getQuestTrack(selectedTeam.number, selectedTeam.quest_track_id);
                 return (
-                  <div className="mt-3 text-left p-3.5 rounded-card bg-surface border border-accent/50 shadow-soft space-y-2 text-xs">
+                  <div className="mt-3 text-left p-3.5 rounded-2xl bg-[var(--surface-strong)] border border-[var(--accent)]/50  space-y-2 text-xs">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-bold text-accent">
+                      <span className="font-bold text-[var(--accent)]">
                         {track.story} ({track.reference})
                       </span>
-                      <span className="font-mono font-bold text-accent">{track.unlock_code}</span>
+                      <span className="font-mono font-bold text-[var(--accent)]">{track.unlock_code}</span>
                     </div>
-                    <p className="text-text">{track.finale_task}</p>
-                    <div className="space-y-1.5 pt-1 border-t border-border">
+                    <p className="text-[var(--text)]">{track.finale_task}</p>
+                    <div className="space-y-1.5 pt-1 border-t border-[var(--rim-subtle)]">
                       {track.finale_checklist.map((item, idx) => (
                         <label key={item} className="flex items-center gap-2 cursor-pointer">
                           <input
@@ -1603,7 +1603,7 @@ export function HostApp() {
                               )
                             }
                           />
-                          <span className={finaleChecks[idx] ? "line-through text-muted" : "text-text"}>
+                          <span className={finaleChecks[idx] ? "line-through text-[var(--text-muted)]" : "text-[var(--text)]"}>
                             {item}
                           </span>
                         </label>
@@ -1614,7 +1614,7 @@ export function HostApp() {
               })()}
 
               {holdRemainingMs > 0 && (
-                <div className="mt-4 p-4 rounded-card bg-warning text-white font-bold text-2xl tabular-nums">
+                <div className="mt-4 p-4 rounded-2xl bg-warning text-white font-bold text-2xl tabular-nums">
                   {t("host.foot_down")}: {(holdRemainingMs / 1000).toFixed(1)}s
                 </div>
               )}
@@ -1634,7 +1634,7 @@ export function HostApp() {
                         setHoldRemainingMs(durMs);
                         setCounters((c) => ({ ...c, [h.id]: (c[h.id] ?? 0) + 1 }));
                       }}
-                      className="w-full h-14 rounded-card border border-warning bg-warning/15 text-warning font-semibold"
+                      className="w-full h-14 rounded-2xl border border-warning bg-[var(--warning-soft)] text-[var(--warning)] font-semibold"
                     >
                       {t("host.foot_down")} ({counters[h.id] ?? 0})
                     </button>
@@ -1646,7 +1646,7 @@ export function HostApp() {
                       key={h.id}
                       type="button"
                       onClick={() => setCounters((c) => ({ ...c, [h.id]: (c[h.id] ?? 0) + 1 }))}
-                      className="w-full h-14 rounded-card border border-border bg-surface text-text font-semibold tabular-nums"
+                      className="w-full h-14 glass-card text-[var(--text)] font-semibold tabular-nums"
                     >
                       {h.label ?? t("host.drop_counter")}
                       {h.penalty_s ? " (+" + h.penalty_s + "s)" : ""} ({counters[h.id] ?? 0})
@@ -1660,7 +1660,7 @@ export function HostApp() {
                 <button
                   type="button"
                   onClick={() => finishRun(true, elapsedMs)}
-                  className="w-full h-16 rounded-card bg-danger text-white text-lg font-semibold flex items-center justify-center gap-2"
+                  className="w-full h-16 rounded-2xl bg-danger text-white text-lg font-semibold flex items-center justify-center gap-2"
                 >
                   <Square className="w-5 h-5" />
                   <span>{t("common.stop")}</span>
@@ -1673,14 +1673,14 @@ export function HostApp() {
                     <button
                       type="button"
                       onClick={() => setCountValue((v) => Math.max(0, v - 1))}
-                      className="h-16 rounded-card border border-border bg-surface text-xl font-bold"
+                      className="h-16 glass-card text-xl font-bold"
                     >
                       -1
                     </button>
                     <button
                       type="button"
                       onClick={() => setCountValue((v) => v + 1)}
-                      className="col-span-2 h-16 rounded-card bg-accent text-white text-2xl font-bold"
+                      className="col-span-2 h-16 rounded-2xl bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] text-2xl font-bold"
                     >
                       +1
                     </button>
@@ -1688,7 +1688,7 @@ export function HostApp() {
                   <button
                     type="button"
                     onClick={() => finishRun(true, elapsedMs)}
-                    className="w-full h-14 rounded-card bg-danger text-white text-base font-semibold flex items-center justify-center gap-2"
+                    className="w-full h-14 rounded-2xl bg-danger text-white text-base font-semibold flex items-center justify-center gap-2"
                   >
                     <Square className="w-5 h-5" />
                     <span>{t("common.stop")}</span>
@@ -1706,7 +1706,7 @@ export function HostApp() {
                       setHoverRemainingMs(0);
                       setCounters((c) => ({ ...c, ground_touch: (c.ground_touch ?? 0) + 1 }));
                     }}
-                    className="h-16 rounded-card border border-danger bg-danger/10 text-danger font-semibold disabled:opacity-40"
+                    className="h-16 rounded-2xl border border-danger bg-[var(--danger-soft)] text-[var(--danger)] font-semibold disabled:opacity-40"
                   >
                     {t("host.hover_reset")} ({counters.ground_touch ?? 0})
                   </button>
@@ -1718,7 +1718,7 @@ export function HostApp() {
                       setHoverStartedAtMs(nowAdj);
                       setHoverRemainingMs(hoverHoldMs);
                     }}
-                    className="h-16 rounded-card bg-accent text-white font-semibold disabled:opacity-50"
+                    className="h-16 rounded-2xl bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] font-semibold disabled:opacity-50"
                   >
                     {notEnoughHoverTime ? t("host.not_enough_time") : t("host.hover_start")}
                   </button>
@@ -1728,7 +1728,7 @@ export function HostApp() {
           </>
         ) : phase === "result" ? (
           <>
-            <div className="bg-surface border border-border rounded-card p-5 shadow-soft space-y-4">
+            <div className="glass-card p-5  space-y-4">
               <h2 className="text-base font-semibold">{t("host.result_title")}</h2>
               {station.progress?.kind === "taps" && (
                 <div className="grid grid-cols-4 gap-2">
@@ -1738,10 +1738,10 @@ export function HostApp() {
                       type="button"
                       onClick={() => setProgress(val)}
                       className={
-                        "h-14 rounded-card border font-semibold tabular-nums " +
+                        "h-14 rounded-2xl border font-semibold tabular-nums " +
                         (progress === val
-                          ? "bg-accent text-white border-accent"
-                          : "bg-bg text-text border-border")
+                          ? "bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] border-[var(--accent)]"
+                          : "bg-[var(--surface)] text-[var(--text)] border-[var(--rim-subtle)]")
                       }
                     >
                       {val} {station.progress?.unit}
@@ -1762,7 +1762,7 @@ export function HostApp() {
                         )
                       )
                     }
-                    className="h-14 w-16 rounded-card border border-border text-xl font-bold"
+                    className="h-14 w-16 rounded-2xl border border-[var(--rim-subtle)] text-xl font-bold"
                   >
                     -
                   </button>
@@ -1780,7 +1780,7 @@ export function HostApp() {
                         )
                       )
                     }
-                    className="h-14 w-16 rounded-card border border-border text-xl font-bold"
+                    className="h-14 w-16 rounded-2xl border border-[var(--rim-subtle)] text-xl font-bold"
                   >
                     +
                   </button>
@@ -1792,7 +1792,7 @@ export function HostApp() {
                 type="button"
                 disabled={progress === null}
                 onClick={() => setPhase(station.bonus ? "bonus" : "review")}
-                className="w-full h-14 rounded-card bg-accent text-white font-semibold disabled:opacity-50"
+                className="w-full h-14 rounded-2xl bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] font-semibold disabled:opacity-50"
               >
                 {t("common.continue")}
               </button>
@@ -1800,12 +1800,12 @@ export function HostApp() {
           </>
         ) : phase === "bonus" && (activeBonusQ || station.bonus) ? (
           <>
-            <div className="bg-surface border border-border rounded-card p-5 shadow-soft space-y-3">
-              <h2 className="text-sm font-semibold text-muted">{t("host.bonus_title")}</h2>
+            <div className="glass-card p-5  space-y-3">
+              <h2 className="text-sm font-semibold text-[var(--text-muted)]">{t("host.bonus_title")}</h2>
               <p className="text-base font-medium">{(activeBonusQ ?? station.bonus)!.q}</p>
-              <div className="pt-2 border-t border-border">
+              <div className="pt-2 border-t border-[var(--rim-subtle)]">
                 {showBonusAnswer ? (
-                  <p className="text-sm text-success font-semibold">
+                  <p className="text-sm text-[var(--success)] font-semibold">
                     {(activeBonusQ ?? station.bonus)!.a}
                   </p>
                 ) : (
@@ -1816,7 +1816,7 @@ export function HostApp() {
                       if (bonusHideTimerRef.current) window.clearTimeout(bonusHideTimerRef.current);
                       bonusHideTimerRef.current = window.setTimeout(() => setShowBonusAnswer(false), 5000);
                     }}
-                    className="h-10 px-3.5 rounded-card border border-border bg-bg text-xs font-semibold inline-flex items-center gap-1.5"
+                    className="h-10 px-3.5 rounded-2xl border border-[var(--rim-subtle)] bg-[var(--surface-strong)] text-xs font-semibold inline-flex items-center gap-1.5"
                   >
                     <Eye className="w-4 h-4" />
                     <span>Show answer (5s)</span>
@@ -1831,7 +1831,7 @@ export function HostApp() {
                   setBonusCorrect(false);
                   setPhase("review");
                 }}
-                className="h-14 rounded-card border border-danger bg-danger/10 text-danger font-semibold flex items-center justify-center gap-2"
+                className="h-14 rounded-2xl border border-danger bg-[var(--danger-soft)] text-[var(--danger)] font-semibold flex items-center justify-center gap-2"
               >
                 <X className="w-5 h-5" />
                 <span>{t("common.wrong")}</span>
@@ -1842,7 +1842,7 @@ export function HostApp() {
                   setBonusCorrect(true);
                   setPhase("review");
                 }}
-                className="h-14 rounded-card bg-success text-white font-semibold flex items-center justify-center gap-2"
+                className="h-14 rounded-2xl bg-success text-white font-semibold flex items-center justify-center gap-2"
               >
                 <Check className="w-5 h-5" />
                 <span>{t("common.correct")}</span>
@@ -1852,16 +1852,16 @@ export function HostApp() {
         ) : (
           selectedTeam && (
             <>
-              <div className="bg-surface border border-border rounded-card p-5 shadow-soft space-y-3">
+              <div className="glass-card p-5  space-y-3">
                 <h2 className="text-base font-semibold">{t("host.review_title")}</h2>
                 <div className="flex justify-between text-sm">
-                  <span className="text-muted">Team</span>
+                  <span className="text-[var(--text-muted)]">Team</span>
                   <span className="font-semibold tabular-nums">
                     #{selectedTeam.number} · {selectedTeam.church}
                   </span>
                 </div>
                 <div className="flex justify-between text-sm">
-                  <span className="text-muted">Outcome</span>
+                  <span className="text-[var(--text-muted)]">Outcome</span>
                   <span className="font-semibold">
                     {completed ? t("host.completed") : t("host.dnf")}
                   </span>
@@ -1871,21 +1871,21 @@ export function HostApp() {
                   const totalDisplayMs = elapsedMs + f.foulPenaltyMs;
                   return (
                     <div className="flex justify-between items-center text-sm gap-2">
-                      <span className="text-muted">Time</span>
+                      <span className="text-[var(--text-muted)]">Time</span>
                       <span className="font-semibold tabular-nums inline-flex flex-wrap items-center justify-end gap-1.5">
                         {formatDurationMs(totalDisplayMs)}
                         {f.foulPenaltyS > 0 && (
-                          <span className="px-2 py-0.5 rounded bg-warning/15 text-warning text-xs font-bold">
+                          <span className="px-2 py-0.5 rounded bg-[var(--warning-soft)] text-[var(--warning)] text-xs font-bold">
                             +{f.foulPenaltyS}s foul
                           </span>
                         )}
                         {(counters.overtime_penalty_s ?? 0) > 0 && (
-                          <span className="px-2 py-0.5 rounded bg-danger/15 text-danger text-xs font-bold">
+                          <span className="px-2 py-0.5 rounded bg-[var(--danger-soft)] text-[var(--danger)] text-xs font-bold">
                             +{counters.overtime_penalty_s}s cap
                           </span>
                         )}
                         {timeSuspect && (
-                          <span className="px-2 py-0.5 rounded bg-warning/15 text-warning text-xs font-bold inline-flex items-center gap-1">
+                          <span className="px-2 py-0.5 rounded bg-[var(--warning-soft)] text-[var(--warning)] text-xs font-bold inline-flex items-center gap-1">
                             <AlertTriangle className="w-3 h-3" />
                             <span>Drift &gt;2s · நேர வேறுபாடு</span>
                           </span>
@@ -1896,8 +1896,8 @@ export function HostApp() {
                 })()}
 
                 {station.widget === "counter_countdown" ? (
-                  <div className="flex items-center justify-between pt-2 border-t border-border">
-                    <span className="text-sm text-muted">Count</span>
+                  <div className="flex items-center justify-between pt-2 border-t border-[var(--rim-subtle)]">
+                    <span className="text-sm text-[var(--text-muted)]">Count</span>
                     <div className="flex items-center gap-3">
                       <button
                         type="button"
@@ -1908,7 +1908,7 @@ export function HostApp() {
                             return next;
                           });
                         }}
-                        className="h-10 w-12 rounded-card border border-border font-bold"
+                        className="h-10 w-12 rounded-2xl border border-[var(--rim-subtle)] font-bold"
                       >
                         -1
                       </button>
@@ -1924,7 +1924,7 @@ export function HostApp() {
                             return next;
                           });
                         }}
-                        className="h-10 w-12 rounded-card border border-border font-bold"
+                        className="h-10 w-12 rounded-2xl border border-[var(--rim-subtle)] font-bold"
                       >
                         +1
                       </button>
@@ -1933,7 +1933,7 @@ export function HostApp() {
                 ) : (
                   progress !== null && (
                     <div className="flex justify-between text-sm">
-                      <span className="text-muted">Progress</span>
+                      <span className="text-[var(--text-muted)]">Progress</span>
                       <span className="font-semibold tabular-nums">{progress}</span>
                     </div>
                   )
@@ -1941,7 +1941,7 @@ export function HostApp() {
 
                 {station.bonus && (
                   <div className="flex justify-between text-sm">
-                    <span className="text-muted">Bonus</span>
+                    <span className="text-[var(--text-muted)]">Bonus</span>
                     <span className="font-semibold">
                       {bonusCorrect ? t("common.correct") : t("common.wrong")}
                     </span>
@@ -1954,7 +1954,7 @@ export function HostApp() {
                   setEquipNote("");
                   setEquipSheetOpen(true);
                 }}
-                className="w-full h-11 rounded-card border border-warning/50 text-warning text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+                className="w-full h-11 rounded-2xl border border-warning/50 text-[var(--warning)] text-xs font-semibold inline-flex items-center justify-center gap-1.5"
               >
                 <Wrench className="w-4 h-4" />
                 <span>Report equipment issue (for rerun)</span>
@@ -1964,7 +1964,7 @@ export function HostApp() {
                   <button
                     type="button"
                     onClick={() => setPhase(station.bonus ? "bonus" : "result")}
-                    className="h-14 rounded-card border border-border bg-surface font-semibold"
+                    className="h-14 glass-card font-semibold"
                   >
                     {t("common.back")}
                   </button>
@@ -1973,7 +1973,7 @@ export function HostApp() {
                   type="button"
                   onClick={() => void handleSubmitAttempt()}
                   className={
-                    "h-14 rounded-card bg-accent text-white font-semibold " +
+                    "h-14 rounded-2xl bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] font-semibold " +
                     (canGoBackFromReview ? "col-span-2" : "w-full")
                   }
                 >
@@ -1988,10 +1988,10 @@ export function HostApp() {
       {/* Display, Ergonomics & Outbox Viewer Sheet (Phase C) */}
       {prefsOpen && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 bg-black/40 flex items-end sm:items-center justify-center p-4 z-50">
-          <div className="w-full max-w-sm bg-surface border border-border rounded-card p-5 shadow-soft space-y-4 max-h-[85dvh] overflow-y-auto">
+          <div className="w-full max-w-sm glass-card p-5  space-y-4 max-h-[85dvh] overflow-y-auto">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-semibold">Display &amp; Outbox</h2>
-              <button type="button" onClick={() => setPrefsOpen(false)} className="h-8 px-2.5 rounded-card border border-border text-xs">
+              <button type="button" onClick={() => setPrefsOpen(false)} className="h-8 px-2.5 rounded-2xl border border-[var(--rim-subtle)] text-xs">
                 Close
               </button>
             </div>
@@ -1999,17 +1999,9 @@ export function HostApp() {
             <div className="space-y-3 text-xs">
               <div className="flex items-center justify-between">
                 <span className="font-medium">Theme</span>
-                <div className="inline-flex rounded-card border border-border bg-bg p-0.5">
-                  {(["auto", "light", "dark"] as const).map((m) => (
-                    <button
-                      key={m}
-                      type="button"
-                      onClick={() => setTheme(m)}
-                      className={"px-2.5 py-1 rounded-[8px] capitalize font-medium " + (theme === m ? "bg-accent text-white" : "text-muted")}
-                    >
-                      {m}
-                    </button>
-                  ))}
+                <div className="flex flex-col items-end gap-2">
+                  <EclipseToggle scale={0.5} />
+                  <SunlightToggle compact />
                 </div>
               </div>
 
@@ -2018,7 +2010,7 @@ export function HostApp() {
                 <button
                   type="button"
                   onClick={() => setContrast(contrast === "high" ? "normal" : "high")}
-                  className={"h-8 px-3 rounded-card border font-semibold " + (contrast === "high" ? "bg-accent text-white border-accent" : "border-border")}
+                  className={"h-8 px-3 rounded-2xl border font-semibold " + (contrast === "high" ? "bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] border-[var(--accent)]" : "border-[var(--rim-subtle)]")}
                 >
                   {contrast === "high" ? "ON" : "OFF"}
                 </button>
@@ -2033,7 +2025,7 @@ export function HostApp() {
                     setLargeText(next);
                     window.localStorage.setItem("th2027_large_text", next ? "1" : "0");
                   }}
-                  className={"h-8 px-3 rounded-card border font-semibold " + (largeText ? "bg-accent text-white border-accent" : "border-border")}
+                  className={"h-8 px-3 rounded-2xl border font-semibold " + (largeText ? "bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] border-[var(--accent)]" : "border-[var(--rim-subtle)]")}
                 >
                   {largeText ? "ON" : "OFF"}
                 </button>
@@ -2048,17 +2040,17 @@ export function HostApp() {
                     setLeftHanded(next);
                     window.localStorage.setItem("th2027_left_handed", next ? "1" : "0");
                   }}
-                  className={"h-8 px-3 rounded-card border font-semibold " + (leftHanded ? "bg-accent text-white border-accent" : "border-border")}
+                  className={"h-8 px-3 rounded-2xl border font-semibold " + (leftHanded ? "bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] border-[var(--accent)]" : "border-[var(--rim-subtle)]")}
                 >
                   {leftHanded ? "ON" : "OFF"}
                 </button>
               </div>
             </div>
 
-            <div className="pt-3 border-t border-border space-y-2">
+            <div className="pt-3 border-t border-[var(--rim-subtle)] space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-1.5">
                 <span className="text-xs font-semibold inline-flex items-center gap-1">
-                  <Database className="w-3.5 h-3.5 text-accent" /> Local Outbox ({outboxItems.length})
+                  <Database className="w-3.5 h-3.5 text-[var(--accent)]" /> Local Outbox ({outboxItems.length})
                 </span>
                 <div className="flex items-center gap-1.5">
                   <button
@@ -2092,7 +2084,7 @@ export function HostApp() {
                         setPanicExportMsg("Copied " + bundle.attempts.length + " attempt(s) JSON");
                       }
                     }}
-                    className="h-7 px-2.5 rounded-card border border-accent/50 bg-accent/10 text-accent text-[11px] font-semibold"
+                    className="h-7 px-2.5 rounded-2xl border border-[var(--accent)]/50 bg-[var(--accent-soft)] text-[var(--accent)] text-[11px] font-semibold"
                   >
                     Export outbox
                   </button>
@@ -2103,17 +2095,17 @@ export function HostApp() {
                       await refreshSyncCounters(session);
                       setOutboxItems(await offlineDb.outbox.orderBy("created_at").reverse().limit(20).toArray());
                     }}
-                    className="h-7 px-2.5 rounded-card border border-border text-[11px] font-semibold"
+                    className="h-7 px-2.5 rounded-2xl border border-[var(--rim-subtle)] text-[11px] font-semibold"
                   >
                     Retry sync
                   </button>
                 </div>
               </div>
-              {panicExportMsg && <p className="text-[11px] font-semibold text-success">{panicExportMsg}</p>}
+              {panicExportMsg && <p className="text-[11px] font-semibold text-[var(--success)]">{panicExportMsg}</p>}
               {outboxItems.length === 0 ? (
-                <p className="text-xs text-muted">Outbox is empty.</p>
+                <p className="text-xs text-[var(--text-muted)]">Outbox is empty.</p>
               ) : (
-                <div className="divide-y divide-border bg-bg rounded-card border border-border text-[11px] max-h-48 overflow-y-auto">
+                <div className="divide-y divide-[var(--rim-subtle)] bg-[var(--surface)] rounded-2xl border border-[var(--rim-subtle)] text-[11px] max-h-48 overflow-y-auto">
                   {outboxItems.map((it) => {
                     const isDead = it.status === "dead_letter" || it.status === "conflict";
                     return (
@@ -2124,17 +2116,17 @@ export function HostApp() {
                             className={
                               "font-semibold uppercase " +
                               (it.status === "synced"
-                                ? "text-success"
+                                ? "text-[var(--success)]"
                                 : isDead
-                                  ? "text-danger"
-                                  : "text-warning")
+                                  ? "text-[var(--danger)]"
+                                  : "text-[var(--warning)]")
                             }
                           >
                             {it.status}
                           </span>
                         </div>
                         {it.dead_letter_reason && (
-                          <p className="text-[10px] text-danger">{it.dead_letter_reason}</p>
+                          <p className="text-[10px] text-[var(--danger)]">{it.dead_letter_reason}</p>
                         )}
                         {isDead && (
                           <div className="flex items-center gap-1.5 pt-0.5">
@@ -2145,7 +2137,7 @@ export function HostApp() {
                                 if (session) await refreshSyncCounters(session);
                                 setOutboxItems(await offlineDb.outbox.orderBy("created_at").reverse().limit(20).toArray());
                               }}
-                              className="h-6 px-2 rounded border border-border bg-surface text-[10px] font-semibold"
+                              className="h-6 px-2 rounded border border-[var(--rim-subtle)] bg-[var(--surface-strong)] text-[10px] font-semibold"
                             >
                               Retry
                             </button>
@@ -2165,7 +2157,7 @@ export function HostApp() {
                               <button
                                 type="button"
                                 onClick={() => setConfirmDiscardId(it.id)}
-                                className="h-6 px-2 rounded border border-danger/50 text-danger text-[10px] font-semibold"
+                                className="h-6 px-2 rounded border border-danger/50 text-[var(--danger)] text-[10px] font-semibold"
                               >
                                 Discard
                               </button>
@@ -2189,34 +2181,34 @@ export function HostApp() {
           aria-modal="true"
           className="fixed inset-0 bg-black/60 flex items-end sm:items-center justify-center p-4 z-50"
         >
-          <div className="w-full max-w-md bg-surface border-2 border-warning rounded-card p-5 shadow-soft space-y-4 text-base">
-            <div className="flex items-center gap-2 text-warning font-bold">
+          <div className="w-full max-w-md bg-[var(--surface-strong)] border-2 border-warning rounded-2xl p-5  space-y-4 text-base">
+            <div className="flex items-center gap-2 text-[var(--warning)] font-bold">
               <AlertTriangle className="w-5 h-5 shrink-0" />
               <span>Scan Warning · ஸ்கேன் எச்சரிக்கை (Team #{scanGuardWarning.team.number})</span>
             </div>
 
             {scanGuardWarning.evalResult.duplicateAttempt && (
-              <div className="p-3 rounded-card bg-danger/10 border border-danger/40 text-sm space-y-1">
-                <p className="font-bold text-danger">
+              <div className="p-3 rounded-2xl bg-[var(--danger-soft)] border border-danger/40 text-sm space-y-1">
+                <p className="font-bold text-[var(--danger)]">
                   Already scored here ({formatDurationMs(scanGuardWarning.evalResult.duplicateAttempt.timeMs)}) · ஏற்கனவே மதிப்பெண் உள்ளது
                 </p>
-                <p className="text-xs text-text">
+                <p className="text-xs text-[var(--text)]">
                   Ask Hub for a Rerun Grant before re-running, or override to log an exception.
                 </p>
               </div>
             )}
 
             {scanGuardWarning.evalResult.offRouteExpectedStation !== null && (
-              <div className="p-3 rounded-card bg-warning/10 border border-warning/40 text-sm">
-                <p className="font-bold text-warning">
+              <div className="p-3 rounded-2xl bg-[var(--warning-soft)] border border-warning/40 text-sm">
+                <p className="font-bold text-[var(--warning)]">
                   Off-route: Expected Station {scanGuardWarning.evalResult.offRouteExpectedStation} · எதிர்பார்க்கும் நிலையம் {scanGuardWarning.evalResult.offRouteExpectedStation}
                 </p>
               </div>
             )}
 
             {station.id === 6 && scanGuardWarning.evalResult.s6MissingStations.length > 0 && (
-              <div className="p-3 rounded-card bg-danger/10 border border-danger/40 text-sm space-y-2">
-                <p className="font-bold text-danger">
+              <div className="p-3 rounded-2xl bg-[var(--danger-soft)] border border-danger/40 text-sm space-y-2">
+                <p className="font-bold text-[var(--danger)]">
                   Missing stations: {scanGuardWarning.evalResult.s6MissingStations.map((s) => "S" + s).join(", ")} · விடுபட்ட நிலையங்கள்
                 </p>
                 <div className="flex flex-wrap gap-2">
@@ -2240,7 +2232,7 @@ export function HostApp() {
                       setSelectedTeam(null);
                       setPhase("scan");
                     }}
-                    className="h-11 px-3.5 rounded-card bg-accent text-white text-xs font-bold"
+                    className="h-11 px-3.5 rounded-2xl bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] text-xs font-bold"
                   >
                     Send back · திருப்பி அனுப்பு
                   </button>
@@ -2271,7 +2263,7 @@ export function HostApp() {
                       }
                       setScanGuardWarning(null);
                     }}
-                    className="h-11 px-3.5 rounded-card border border-danger text-danger text-xs font-bold"
+                    className="h-11 px-3.5 rounded-2xl border border-danger text-[var(--danger)] text-xs font-bold"
                   >
                     Mark DNF (Hub approval) · DNF குறி
                   </button>
@@ -2287,7 +2279,7 @@ export function HostApp() {
                   setSelectedTeam(null);
                   setPhase("scan");
                 }}
-                className="h-11 px-4 rounded-card border border-border text-sm font-semibold"
+                className="h-11 px-4 rounded-2xl border border-[var(--rim-subtle)] text-sm font-semibold"
               >
                 Cancel · ரத்து
               </button>
@@ -2311,7 +2303,7 @@ export function HostApp() {
                   }
                   setScanGuardWarning(null);
                 }}
-                className="h-11 px-4 rounded-card bg-warning text-white text-sm font-bold"
+                className="h-11 px-4 rounded-2xl bg-warning text-white text-sm font-bold"
               >
                 Override &amp; Continue · தொடரவும்
               </button>
@@ -2323,15 +2315,15 @@ export function HostApp() {
       {/* Emergency Alert Sheet (P0 #3) */}
       {emergencySheetOpen && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 bg-black/50 flex items-end sm:items-center justify-center p-4 z-50">
-          <div className="w-full max-w-sm bg-surface border border-danger rounded-card p-5 shadow-soft space-y-4">
-            <h2 className="text-base font-bold text-danger flex items-center gap-2">
+          <div className="w-full max-w-sm bg-[var(--surface-strong)] border border-danger rounded-2xl p-5  space-y-4">
+            <h2 className="text-base font-bold text-[var(--danger)] flex items-center gap-2">
               <ShieldAlert className="w-5 h-5" />
               <span>Emergency Alert</span>
             </h2>
             {settings?.first_aid_contact && (
               <a
                 href={"tel:" + settings.first_aid_contact}
-                className="w-full h-12 rounded-card bg-success text-white font-semibold flex items-center justify-center gap-2 text-sm"
+                className="w-full h-12 rounded-2xl bg-success text-white font-semibold flex items-center justify-center gap-2 text-sm"
               >
                 <Phone className="w-4 h-4" />
                 <span>Call First Aid: {settings.first_aid_contact}</span>
@@ -2342,13 +2334,13 @@ export function HostApp() {
               value={emergencyText}
               onChange={(e) => setEmergencyText(e.target.value)}
               placeholder="Describe emergency (optional)"
-              className="w-full p-2.5 rounded-card border border-border bg-bg text-sm"
+              className="w-full p-2.5 rounded-2xl border border-[var(--rim-subtle)] bg-[var(--surface-strong)] text-sm"
             />
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setEmergencySheetOpen(false)}
-                className="h-11 px-4 rounded-card border border-border text-sm"
+                className="h-11 px-4 rounded-2xl border border-[var(--rim-subtle)] text-sm"
               >
                 Cancel
               </button>
@@ -2359,7 +2351,7 @@ export function HostApp() {
                   setEmergencyText("");
                   setEmergencySheetOpen(false);
                 }}
-                className="h-11 px-4 rounded-card bg-danger text-white text-sm font-semibold"
+                className="h-11 px-4 rounded-2xl bg-danger text-white text-sm font-semibold"
               >
                 Send alert
               </button>
@@ -2371,7 +2363,7 @@ export function HostApp() {
       {/* Need Help Sheet (P0 #3) */}
       {helpSheetOpen && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 bg-black/40 flex items-end sm:items-center justify-center p-4 z-50">
-          <div className="w-full max-w-sm bg-surface border border-border rounded-card p-5 shadow-soft space-y-3">
+          <div className="w-full max-w-sm glass-card p-5  space-y-3">
             <h2 className="text-base font-semibold">Need help (non-emergency)</h2>
             <div className="grid grid-cols-2 gap-2">
               {["Supplies/refill", "Rule question", "Prop issue", "Crowd/traffic", "Other"].map((r) => (
@@ -2380,8 +2372,8 @@ export function HostApp() {
                   type="button"
                   onClick={() => setHelpReason(r)}
                   className={
-                    "h-10 px-2 rounded-card border text-xs font-medium " +
-                    (helpReason === r ? "bg-accent text-white border-accent" : "border-border bg-bg")
+                    "h-10 px-2 rounded-2xl border text-xs font-medium " +
+                    (helpReason === r ? "bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] border-[var(--accent)]" : "border-[var(--rim-subtle)] bg-[var(--surface)]")
                   }
                 >
                   {r}
@@ -2389,7 +2381,7 @@ export function HostApp() {
               ))}
             </div>
             <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setHelpSheetOpen(false)} className="h-10 px-4 rounded-card border border-border text-sm">
+              <button type="button" onClick={() => setHelpSheetOpen(false)} className="h-10 px-4 rounded-2xl border border-[var(--rim-subtle)] text-sm">
                 Cancel
               </button>
               <button
@@ -2398,7 +2390,7 @@ export function HostApp() {
                   await handleSendIncident("help", helpReason);
                   setHelpSheetOpen(false);
                 }}
-                className="h-10 px-4 rounded-card bg-accent text-white text-sm font-semibold"
+                className="h-10 px-4 rounded-2xl bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] text-sm font-semibold"
               >
                 Notify Hub &amp; Floater
               </button>
@@ -2410,7 +2402,7 @@ export function HostApp() {
       {/* Pause Station Sheet (P0 #5) */}
       {pauseSheetOpen && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 bg-black/40 flex items-end sm:items-center justify-center p-4 z-50">
-          <div className="w-full max-w-sm bg-surface border border-border rounded-card p-5 shadow-soft space-y-3">
+          <div className="w-full max-w-sm glass-card p-5  space-y-3">
             <h2 className="text-base font-semibold">Pause Station {session.station_id}</h2>
             <div className="grid grid-cols-2 gap-2">
               {["equipment", "refill", "break", "other"].map((r) => (
@@ -2419,8 +2411,8 @@ export function HostApp() {
                   type="button"
                   onClick={() => setPauseReason(r)}
                   className={
-                    "h-10 px-2 rounded-card border text-xs font-medium capitalize " +
-                    (pauseReason === r ? "bg-warning text-white border-warning" : "border-border bg-bg")
+                    "h-10 px-2 rounded-2xl border text-xs font-medium capitalize " +
+                    (pauseReason === r ? "bg-warning text-white border-warning" : "border-[var(--rim-subtle)] bg-[var(--surface)]")
                   }
                 >
                   {r}
@@ -2428,13 +2420,13 @@ export function HostApp() {
               ))}
             </div>
             <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setPauseSheetOpen(false)} className="h-10 px-4 rounded-card border border-border text-sm">
+              <button type="button" onClick={() => setPauseSheetOpen(false)} className="h-10 px-4 rounded-2xl border border-[var(--rim-subtle)] text-sm">
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={() => void handleTogglePause("paused", pauseReason)}
-                className="h-10 px-4 rounded-card bg-warning text-white text-sm font-semibold"
+                className="h-10 px-4 rounded-2xl bg-warning text-white text-sm font-semibold"
               >
                 Pause station
               </button>
@@ -2446,17 +2438,17 @@ export function HostApp() {
       {/* Equipment Issue Sheet (P0 #7) */}
       {equipSheetOpen && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 bg-black/40 flex items-end sm:items-center justify-center p-4 z-50">
-          <div className="w-full max-w-sm bg-surface border border-border rounded-card p-5 shadow-soft space-y-3">
+          <div className="w-full max-w-sm glass-card p-5  space-y-3">
             <h2 className="text-base font-semibold">Equipment Issue</h2>
             <input
               type="text"
               value={equipNote}
               onChange={(e) => setEquipNote(e.target.value)}
               placeholder="What failed? (sent to Hub for rerun approval)"
-              className="w-full h-11 px-3 rounded-card border border-border bg-bg text-sm"
+              className="w-full h-11 px-3 rounded-2xl border border-[var(--rim-subtle)] bg-[var(--surface-strong)] text-sm"
             />
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setEquipSheetOpen(false)} className="h-10 px-4 rounded-card border border-border text-sm">
+              <button type="button" onClick={() => setEquipSheetOpen(false)} className="h-10 px-4 rounded-2xl border border-[var(--rim-subtle)] text-sm">
                 Cancel
               </button>
               <button
@@ -2466,7 +2458,7 @@ export function HostApp() {
                   await handleSendIncident("equipment", equipNote.trim());
                   setEquipSheetOpen(false);
                 }}
-                className="h-10 px-4 rounded-card bg-warning text-white text-sm font-semibold disabled:opacity-40"
+                className="h-10 px-4 rounded-2xl bg-warning text-white text-sm font-semibold disabled:opacity-40"
               >
                 Submit issue
               </button>

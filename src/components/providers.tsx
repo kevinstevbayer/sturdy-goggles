@@ -1,11 +1,10 @@
 "use client";
 
 import { useEffect, type ReactNode } from "react";
-import { useExperience, useThemeAndContrast } from "@/lib/motion";
+import { useThemeAndContrast } from "@/lib/motion";
 
 export function Providers({ children }: { children: ReactNode }) {
-  useExperience();
-  useThemeAndContrast();
+useThemeAndContrast();
 
   useEffect(() => {
     if (typeof window !== "undefined" && "serviceWorker" in navigator) {

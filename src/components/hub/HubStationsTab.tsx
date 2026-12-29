@@ -1,5 +1,7 @@
 "use client";
 
+import { formatResetDuration } from "@/lib/format/duration";
+
 import { useState } from "react";
 import { t } from "@/lib/i18n";
 import { computeStationResetStats, deriveStationState, type ResetLogInput } from "@/lib/reset";
@@ -103,18 +105,18 @@ export function HubStationsTab({
 
           const badgeClass =
             state === "ready"
-              ? "bg-success/15 text-success"
+              ? "bg-[var(--success-soft)] text-[var(--success)]"
               : state === "in-play"
-                ? "bg-accent/15 text-accent"
+                ? "bg-[var(--accent-soft)] text-[var(--accent)]"
                 : state === "resetting"
-                  ? "bg-warning/15 text-warning"
-                  : "bg-danger/15 text-danger";
+                  ? "bg-[var(--warning-soft)] text-[var(--warning)]"
+                  : "bg-[var(--danger-soft)] text-[var(--danger)]";
 
           return (
-            <div key={st.id} className="bg-surface border border-border rounded-card p-4 shadow-soft space-y-3">
+            <div key={st.id} className="glass-card p-4  space-y-3">
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <p className="text-xs text-muted font-medium">Station {st.id}</p>
+                  <p className="text-xs text-[var(--text-muted)] font-medium">Station {st.id}</p>
                   <h2 className="text-base font-semibold">{st.name}</h2>
                 </div>
                 <span className={"px-2.5 py-0.5 rounded-full text-xs font-semibold uppercase " + badgeClass}>
@@ -122,22 +124,22 @@ export function HubStationsTab({
                 </span>
               </div>
 
-              <div className="grid grid-cols-3 gap-2 text-xs bg-bg p-2.5 rounded-card tabular-nums">
+              <div className="grid grid-cols-3 gap-2 text-xs bg-[var(--surface)] p-2.5 rounded-[24px] tabular-nums">
                 <div>
-                  <p className="text-muted">{t("hub.reset_avg")}</p>
+                  <p className="text-[var(--text-muted)]">{t("hub.reset_avg")}</p>
                   <p className="font-semibold">{stats.avg_reset_s !== null ? stats.avg_reset_s + "s" : "—"}</p>
                 </div>
                 <div>
-                  <p className="text-muted">{t("hub.reset_max")}</p>
+                  <p className="text-[var(--text-muted)]">{t("hub.reset_max")}</p>
                   <p className="font-semibold">{stats.max_reset_s !== null ? stats.max_reset_s + "s" : "—"}</p>
                 </div>
                 <div>
-                  <p className="text-muted">{t("hub.reset_skipped")}</p>
+                  <p className="text-[var(--text-muted)]">{t("hub.reset_skipped")}</p>
                   <p className="font-semibold">{stats.skipped_pct}%</p>
                 </div>
               </div>
 
-              <div className="flex items-center justify-between gap-2 text-xs text-muted">
+              <div className="flex items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
                 <span className="tabular-nums">Cap {st.cap_s}s · Reset {st.reset.target_s}s</span>
                 <div className="flex items-center gap-1.5">
                   {activeAttempt && (
@@ -147,7 +149,7 @@ export function HubStationsTab({
                         setVoidTarget(activeAttempt);
                         setVoidReason("Stuck active run cleared by Hub");
                       }}
-                      className="h-8 px-2.5 rounded-card border border-danger/40 text-danger font-semibold"
+                      className="h-8 px-2.5 rounded-[24px] border border-danger/40 text-[var(--danger)] font-semibold"
                     >
                       Void stuck run
                     </button>
@@ -155,7 +157,7 @@ export function HubStationsTab({
                   <button
                     type="button"
                     onClick={() => startEdit(st)}
-                    className="h-8 px-3 rounded-card border border-border text-text font-medium"
+                    className="h-8 px-3 rounded-[24px] border border-[var(--rim-subtle)] text-[var(--text)] font-medium"
                   >
                     {t("common.edit")}
                   </button>
@@ -172,29 +174,29 @@ export function HubStationsTab({
           aria-modal="true"
           className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50"
         >
-          <div className="w-full max-w-md bg-surface border border-border rounded-card p-5 shadow-soft space-y-4">
+          <div className="w-full max-w-md glass-card p-5  space-y-4">
             <h2 className="text-base font-semibold">
               Void stuck run · Station {voidTarget.station_id}
             </h2>
-            <p className="text-sm text-muted">
+            <p className="text-sm text-[var(--text-muted)]">
               This voids the active {voidTarget.state.toUpperCase()} attempt, clears over-cap alerts,
               and immediately unlocks device login for Station {voidTarget.station_id}.
             </p>
             <label className="block text-sm">
-              <span className="text-muted">{t("hub.reason_label")}</span>
+              <span className="text-[var(--text-muted)]">{t("hub.reason_label")}</span>
               <input
                 type="text"
                 value={voidReason}
                 onChange={(e) => setVoidReason(e.target.value)}
                 placeholder={t("hub.reason_required")}
-                className="mt-1 w-full h-11 px-3 rounded-card border border-border bg-bg"
+                className="mt-1 w-full h-11 px-3 rounded-2xl border border-[var(--rim-subtle)] bg-[var(--surface)]"
               />
             </label>
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setVoidTarget(null)}
-                className="h-10 px-4 rounded-card border border-border text-sm font-medium"
+                className="h-10 px-4 rounded-[24px] border border-[var(--rim-subtle)] text-sm font-medium"
               >
                 {t("common.cancel")}
               </button>
@@ -202,7 +204,7 @@ export function HubStationsTab({
                 type="button"
                 disabled={!voidReason.trim()}
                 onClick={() => void confirmVoidStuckRun()}
-                className="h-10 px-4 rounded-card bg-danger text-white text-sm font-semibold disabled:opacity-50"
+                className="h-10 px-4 rounded-[24px] bg-danger text-white text-sm font-semibold disabled:opacity-50"
               >
                 {t("common.void")}
               </button>
@@ -213,36 +215,36 @@ export function HubStationsTab({
 
       {editing && (
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50">
-          <div className="w-full max-w-md bg-surface border border-border rounded-card p-5 shadow-soft space-y-4">
+          <div className="w-full max-w-md glass-card p-5  space-y-4">
             <h2 className="text-base font-semibold">
               {t("common.edit")} · Station {editing.id}
             </h2>
             <div className="space-y-3 text-sm">
               <label className="block">
-                <span className="text-muted">Cap (s)</span>
+                <span className="text-[var(--text-muted)]">Cap (s)</span>
                 <input
                   type="number"
                   value={capS}
                   onChange={(e) => setCapS(e.target.value)}
-                  className="mt-1 w-full h-11 px-3 rounded-card border border-border bg-bg tabular-nums"
+                  className="mt-1 w-full h-11 px-3 rounded-2xl border border-[var(--rim-subtle)] bg-[var(--surface)] tabular-nums"
                 />
               </label>
               <label className="block">
-                <span className="text-muted">Reset target (s)</span>
+                <span className="text-[var(--text-muted)]">Reset target (s)</span>
                 <input
                   type="number"
                   value={targetS}
                   onChange={(e) => setTargetS(e.target.value)}
-                  className="mt-1 w-full h-11 px-3 rounded-card border border-border bg-bg tabular-nums"
+                  className="mt-1 w-full h-11 px-3 rounded-2xl border border-[var(--rim-subtle)] bg-[var(--surface)] tabular-nums"
                 />
               </label>
               <label className="block">
-                <span className="text-muted">Checklist (one per line)</span>
+                <span className="text-[var(--text-muted)]">Checklist (one per line)</span>
                 <textarea
                   rows={4}
                   value={checklistText}
                   onChange={(e) => setChecklistText(e.target.value)}
-                  className="mt-1 w-full p-3 rounded-card border border-border bg-bg"
+                  className="mt-1 w-full p-3 rounded-2xl border border-[var(--rim-subtle)] bg-[var(--surface)]"
                 />
               </label>
             </div>
@@ -250,14 +252,14 @@ export function HubStationsTab({
               <button
                 type="button"
                 onClick={() => setEditing(null)}
-                className="h-10 px-4 rounded-card border border-border text-sm font-medium"
+                className="h-10 px-4 rounded-[24px] border border-[var(--rim-subtle)] text-sm font-medium"
               >
                 {t("common.cancel")}
               </button>
               <button
                 type="button"
                 onClick={saveEdit}
-                className="h-10 px-4 rounded-card bg-accent text-white text-sm font-semibold"
+                className="h-10 px-4 rounded-[24px] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] text-sm font-semibold"
               >
                 {t("common.save")}
               </button>

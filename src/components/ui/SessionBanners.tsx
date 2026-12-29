@@ -72,7 +72,7 @@ export function SessionBanners({
       {staleVersion && (
         <div
           role="status"
-          className="bg-warning/15 border-b border-warning/40 px-4 py-2 text-xs text-warning flex flex-wrap items-center justify-between gap-2"
+          className="bg-[var(--warning-soft)] border-b border-warning/40 px-4 py-2 text-xs text-[var(--warning)] flex flex-wrap items-center justify-between gap-2"
         >
           <span className="font-semibold inline-flex items-center gap-1.5">
             <RefreshCw className="w-3.5 h-3.5 shrink-0" />
@@ -86,7 +86,7 @@ export function SessionBanners({
             <button
               type="button"
               onClick={() => (onApplyUpdate ? onApplyUpdate() : window.location.reload())}
-              className="h-8 px-3 rounded-card bg-warning text-white font-semibold inline-flex items-center gap-1"
+              className="h-8 px-3 rounded-[24px] bg-warning text-white font-semibold inline-flex items-center gap-1"
             >
               <RefreshCw className="w-3.5 h-3.5" />
               <span>Refresh · புதுப்பி</span>
@@ -98,7 +98,7 @@ export function SessionBanners({
       {sessionExpiring && (
         <div
           role="alert"
-          className="bg-danger/15 border-b border-danger/40 px-4 py-2.5 text-xs text-danger space-y-2"
+          className="bg-[var(--danger-soft)] border-b border-danger/40 px-4 py-2.5 text-xs text-[var(--danger)] space-y-2"
         >
           <div className="flex items-center gap-1.5 font-semibold">
             <AlertTriangle className="w-4 h-4 shrink-0" />
@@ -112,12 +112,12 @@ export function SessionBanners({
               value={pin}
               onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 6))}
               placeholder="6-digit PIN"
-              className="h-9 w-36 px-2.5 rounded-card border border-border bg-surface text-text text-sm tabular-nums"
+              className="h-9 w-36 px-2.5 glass-card text-[var(--text)] text-sm tabular-nums"
             />
             <button
               type="submit"
               disabled={busy || pin.length !== 6}
-              className="h-9 px-3 rounded-card bg-danger text-white font-semibold disabled:opacity-50"
+              className="h-9 px-3 rounded-[24px] bg-danger text-white font-semibold disabled:opacity-50"
             >
               Re-authenticate
             </button>

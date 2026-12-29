@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { AlertTriangle, CheckCircle2, PlayCircle, Rocket, Trash2, X } from "lucide-react";
+import { AlertTriangle, CheckCircle2, PlayCircle, Rocket, Trash2 } from "lucide-react";
+import { BottomSheet, GlassButton, GlassCard, StatusPill } from "@/components/glass";
 import { evaluateGoLivePreflight } from "@/lib/ops/preflight";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import type {
@@ -44,8 +45,6 @@ export function HubPreflightModal({
 }: HubPreflightModalProps) {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
-
-  if (!open) return null;
 
   const snap = evaluateGoLivePreflight({
     heartbeats,
@@ -104,44 +103,20 @@ export function HubPreflightModal({
   }
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50"
-      onClick={onClose}
+    <BottomSheet
+      open={open}
+      onClose={onClose}
+      title="Go Live Preflight Checklist"
+      subtitle={snap.passedCount + "/" + snap.totalCount + " checks ready · " + snap.activeTeamCount + " active team(s)"}
+      maxWidthClass="max-w-lg"
     >
-      <div
-        className="w-full max-w-lg bg-surface border border-border rounded-card p-5 shadow-soft space-y-4 max-h-[90dvh] overflow-y-auto"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between gap-2 border-b border-border pb-3">
-          <div className="flex items-center gap-2">
-            <Rocket className="w-5 h-5 text-accent" />
-            <div>
-              <h2 className="text-base font-bold">Go Live Preflight Checklist</h2>
-              <p className="text-xs text-muted">
-                {snap.passedCount}/{snap.totalCount} checks ready · {snap.activeTeamCount} active team(s)
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close preflight checklist"
-            className="h-8 px-2.5 rounded-card border border-border text-xs inline-flex items-center gap-1"
-          >
-            <X className="w-3.5 h-3.5" />
-            <span>Close</span>
-          </button>
-        </div>
-
-        {/* Summary banner */}
+      <div className="space-y-4">
         <div
           className={
-            "rounded-card p-3 text-xs font-semibold flex items-center gap-2 " +
+            "rounded-2xl p-3.5 text-xs font-bold flex items-center gap-2 border " +
             (snap.allPassed
-              ? "bg-success/15 text-success border border-success/40"
-              : "bg-warning/15 text-warning border border-warning/40")
+              ? "bg-[var(--success-soft)] text-[var(--success)] border-[var(--success)]/40"
+              : "bg-[var(--warning-soft)] text-[var(--warning)] border-[var(--warning)]/40")
           }
         >
           {snap.allPassed ? (
@@ -157,85 +132,93 @@ export function HubPreflightModal({
           )}
         </div>
 
-        {/* 5 Checklist rows with 1-click actions */}
         <div className="space-y-2.5">
           {snap.checks.map((item) => (
-            <div
+            <GlassCard
               key={item.id}
+              padding="sm"
               className={
-                "rounded-card border p-3 flex flex-wrap items-center justify-between gap-2 text-xs " +
+                "flex flex-wrap items-center justify-between gap-2.5 text-xs " +
                 (item.passed
-                  ? "border-border bg-bg"
-                  : "border-warning/50 bg-warning/5")
+                  ? "bg-[var(--surface)]"
+                  : "border-[var(--warning)]/60 bg-[var(--warning-soft)]")
               }
             >
               <div className="flex items-start gap-2.5 min-w-0 flex-1">
                 {item.passed ? (
-                  <CheckCircle2 className="w-4 h-4 text-success shrink-0 mt-0.5" />
+                  <CheckCircle2 className="w-4 h-4 text-[var(--success)] shrink-0 mt-0.5" />
                 ) : (
-                  <AlertTriangle className="w-4 h-4 text-warning shrink-0 mt-0.5" />
+                  <AlertTriangle className="w-4 h-4 text-[var(--warning)] shrink-0 mt-0.5" />
                 )}
                 <div className="min-w-0">
-                  <p className="font-semibold text-text">{item.label}</p>
-                  <p className="text-muted">{item.detail}</p>
+                  <p className="font-bold text-[var(--text)]">{item.label}</p>
+                  <p className="text-[var(--text-muted)]">{item.detail}</p>
                 </div>
               </div>
 
               {!item.passed && item.id === "stations_open" && (
-                <button
-                  type="button"
+                <GlassButton
+                  variant="secondary"
+                  loading={busyId === "stations_open"}
                   disabled={busyId !== null}
                   onClick={() => void handleReopenAllStations()}
-                  className="h-8 px-3 rounded-card bg-warning text-white font-semibold shrink-0 disabled:opacity-50"
+                  className="min-h-[44px] px-3.5 text-xs"
                 >
                   Reopen All
-                </button>
+                </GlassButton>
               )}
 
               {!item.passed && item.id === "no_practice_data" && (
-                <button
-                  type="button"
+                <GlassButton
+                  variant="danger"
+                  loading={busyId === "no_practice_data"}
                   disabled={busyId !== null}
+                  leftIcon={<Trash2 className="w-3.5 h-3.5" />}
                   onClick={() => void handlePurgePractice()}
-                  className="h-8 px-3 rounded-card bg-danger text-white font-semibold inline-flex items-center gap-1 shrink-0 disabled:opacity-50"
+                  className="min-h-[44px] px-3.5 text-xs"
                 >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span>Purge</span>
-                </button>
+                  Purge
+                </GlassButton>
               )}
 
               {!item.passed && item.id === "event_live" && (
-                <button
-                  type="button"
+                <GlassButton
+                  variant="primary"
+                  loading={busyId === "event_live"}
                   disabled={busyId !== null}
+                  leftIcon={<PlayCircle className="w-3.5 h-3.5" />}
                   onClick={() => void handleGoLive()}
-                  className="h-8 px-3 rounded-card bg-success text-white font-semibold inline-flex items-center gap-1 shrink-0 disabled:opacity-50"
+                  className="min-h-[44px] px-3.5 text-xs"
                 >
-                  <PlayCircle className="w-3.5 h-3.5" />
-                  <span>Switch to LIVE</span>
-                </button>
+                  Switch to LIVE
+                </GlassButton>
               )}
 
               {!item.passed && item.id === "identity_set" && (
-                <button
-                  type="button"
+                <GlassButton
+                  variant="secondary"
                   onClick={() => {
                     onClose();
                     onOpenSettings();
                   }}
-                  className="h-8 px-3 rounded-card border border-border bg-surface font-semibold shrink-0"
+                  className="min-h-[44px] px-3.5 text-xs"
                 >
                   Open Settings
-                </button>
+                </GlassButton>
               )}
-            </div>
+            </GlassCard>
           ))}
         </div>
 
-        {statusMsg && (
-          <p className="text-xs font-semibold text-success text-center">{statusMsg}</p>
-        )}
+        <div className="flex items-center justify-between pt-1">
+          <StatusPill tone={snap.allPassed ? "success" : "warning"} icon={<Rocket className="w-3.5 h-3.5" />}>
+            {snap.passedCount}/{snap.totalCount} Ready
+          </StatusPill>
+          {statusMsg && (
+            <span className="text-xs font-bold text-[var(--success)]">{statusMsg}</span>
+          )}
+        </div>
       </div>
-    </div>
+    </BottomSheet>
   );
 }

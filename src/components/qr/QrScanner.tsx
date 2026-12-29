@@ -54,17 +54,17 @@ export function QrScanner({ onScan, onClose, compact = false }: QrScannerProps) 
   }, [onScan]);
 
   return (
-    <div className="bg-surface border border-border rounded-card overflow-hidden shadow-soft">
-      <div className="flex items-center justify-between px-3 py-2 border-b border-border">
+    <div className="glass-card overflow-hidden ">
+      <div className="flex items-center justify-between px-3 py-2 border-b border-[var(--rim-subtle)]">
         <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
-          <Camera className="w-4 h-4 text-accent" />
+          <Camera className="w-4 h-4 text-[var(--accent)]" />
           <span>{t("host.scan_camera")}</span>
         </span>
         {onClose && (
           <button
             type="button"
             onClick={onClose}
-            className="h-8 px-2.5 rounded-card border border-border text-xs font-medium inline-flex items-center gap-1"
+            className="h-8 px-2.5 rounded-[24px] border border-[var(--rim-subtle)] text-xs font-medium inline-flex items-center gap-1"
           >
             <X className="w-3.5 h-3.5" />
             <span>{t("common.close")}</span>
@@ -73,7 +73,7 @@ export function QrScanner({ onScan, onClose, compact = false }: QrScannerProps) 
       </div>
 
       {errorMsg ? (
-        <p className="p-4 text-sm text-danger text-center">{errorMsg}</p>
+        <p className="p-4 text-sm text-[var(--danger)] text-center">{errorMsg}</p>
       ) : (
         <div className={"relative bg-black " + (compact ? "h-44" : "h-60")}>
           <video
@@ -82,7 +82,7 @@ export function QrScanner({ onScan, onClose, compact = false }: QrScannerProps) 
             muted
             className="w-full h-full object-cover"
           />
-          <div className="pointer-events-none absolute inset-6 border-2 border-white/70 rounded-card" />
+          <div className="pointer-events-none absolute inset-6 border-2 border-white/70 rounded-[24px]" />
         </div>
       )}
     </div>

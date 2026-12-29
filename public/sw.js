@@ -1,4 +1,4 @@
-const CACHE_NAME = "th2027-ops-v20";
+const CACHE_NAME = "th2027-ops-v25";
 const SHELL_URLS = [
   "/",
   "/login",
@@ -12,7 +12,7 @@ const SHELL_URLS = [
 ];
 
 self.addEventListener("install", (event) => {
-  // Precache app shell, but DO NOT call self.skipWaiting() automatically here.
+  // Precache app shell; activation waits for explicit SKIP_WAITING message.
   // The waiting worker activates only when an idle client sends { type: "SKIP_WAITING" }
   // so active host runs are never interrupted mid-attempt.
   event.waitUntil(

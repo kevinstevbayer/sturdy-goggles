@@ -2,86 +2,228 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  --color-bg: #FAFAF9;
-  --color-surface: #FFFFFF;
-  --color-border: #E7E5E4;
-  --color-text: #1C1917;
-  --color-muted: #78716C;
-  --color-accent: #4F46E5;
-  --color-success: #16A34A;
-  --color-warning: #D97706;
-  --color-danger: #DC2626;
+/* =============================================================================
+ * Liquid Glass Eclipse — Design Tokens (Section 3)
+ * Zero hard-coded colours in components; indigo/blue accent retired.
+ * ============================================================================= */
+:root,
+html[data-theme="light"] {
+  --bg: #FEF9F6;
+  --bg-deep: #B5AEA9;
+  --surface: rgba(255, 255, 255, 0.62);
+  --surface-strong: rgba(255, 255, 255, 0.88);
+  --surface-sheet: #FBF7F4;
+  --text: #1A1716;
+  --text-muted: #5C5551;
+  --rim: rgba(255, 255, 255, 0.90);
+  --rim-subtle: rgba(26, 23, 22, 0.10);
+  --ridge: #FFF3E2;
+  --accent: #8A5A12;
+  --accent-soft: rgba(138, 90, 18, 0.12);
+  --success: #17663A;
+  --success-soft: rgba(23, 102, 58, 0.12);
+  --warning: #8A4B00;
+  --warning-soft: rgba(138, 75, 0, 0.13);
+  --danger: #A81818;
+  --danger-soft: rgba(168, 24, 24, 0.12);
 
-  --dur-fast: 150ms;
-  --dur-base: 280ms;
-  --dur-slow: 460ms;
+  /* Primary button: near-black fill with ivory text in light */
+  --btn-primary-bg: #1A1716;
+  --btn-primary-text: #FEF9F6;
+  --btn-secondary-bg: rgba(255, 255, 255, 0.72);
+  --btn-secondary-text: #1A1716;
+
+  /* Elevation & Glass */
+  --glass-shadow: 0 10px 30px -12px rgba(26, 23, 22, 0.12), inset 0 1px 0 var(--rim);
+  --glass-shadow-sheet: 0 -16px 48px -12px rgba(26, 23, 22, 0.22), inset 0 1px 0 var(--rim);
+  --scrim: rgba(20, 17, 16, 0.44);
+
+  /* Backwards-compatible Tailwind token aliases */
+  --color-bg: var(--bg);
+  --color-surface: var(--surface-strong);
+  --color-border: var(--rim-subtle);
+  --color-text: var(--text);
+  --color-muted: var(--text-muted);
+  --color-accent: var(--accent);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+
+  /* Radii & Motion */
+  --radius-card: 24px;
+  --radius-pill: 9999px;
+  --radius-sheet: 32px;
+  --dur-fast: 140ms;
+  --dur-page: 200ms;
+  --dur-theme: 1100ms;
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
-  --ease-spring: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --color-bg: #141210;
-    --color-surface: #1C1917;
-    --color-border: #292524;
-    --color-text: #FAFAF9;
-    --color-muted: #A8A29E;
-    --color-accent: #6366F1;
-    --color-success: #22C55E;
-    --color-warning: #F59E0B;
-    --color-danger: #EF4444;
+    --bg: #080808;
+    --bg-deep: #0A0A0A;
+    --surface: rgba(26, 24, 27, 0.66);
+    --surface-strong: rgba(26, 24, 27, 0.90);
+    --surface-sheet: #141215;
+    --text: #F5F1EE;
+    --text-muted: #A8A09B;
+    --rim: rgba(255, 255, 255, 0.10);
+    --rim-subtle: rgba(255, 255, 255, 0.12);
+    --ridge: #2A2322;
+    --accent: #FFD9A0;
+    --accent-soft: rgba(255, 217, 160, 0.14);
+    --success: #5FD38D;
+    --success-soft: rgba(95, 211, 141, 0.14);
+    --warning: #FFB454;
+    --warning-soft: rgba(255, 180, 84, 0.14);
+    --danger: #FF6B6B;
+    --danger-soft: rgba(255, 107, 107, 0.14);
+
+    /* Primary button: ivory fill with near-black text in dark */
+    --btn-primary-bg: #F5F1EE;
+    --btn-primary-text: #0C0B0A;
+    --btn-secondary-bg: rgba(34, 31, 35, 0.78);
+    --btn-secondary-text: #F5F1EE;
+
+    --glass-shadow: 0 14px 36px -12px rgba(0, 0, 0, 0.65), inset 0 1px 0 var(--rim);
+    --glass-shadow-sheet: 0 -20px 56px -12px rgba(0, 0, 0, 0.85), inset 0 1px 0 var(--rim);
+    --scrim: rgba(0, 0, 0, 0.68);
   }
 }
 
 html[data-theme="dark"] {
-  --color-bg: #141210;
-  --color-surface: #1C1917;
-  --color-border: #292524;
-  --color-text: #FAFAF9;
-  --color-muted: #A8A29E;
-  --color-accent: #6366F1;
-  --color-success: #22C55E;
-  --color-warning: #F59E0B;
-  --color-danger: #EF4444;
+  --bg: #080808;
+  --bg-deep: #0A0A0A;
+  --surface: rgba(26, 24, 27, 0.66);
+  --surface-strong: rgba(26, 24, 27, 0.90);
+  --surface-sheet: #141215;
+  --text: #F5F1EE;
+  --text-muted: #A8A09B;
+  --rim: rgba(255, 255, 255, 0.10);
+  --rim-subtle: rgba(255, 255, 255, 0.12);
+  --ridge: #2A2322;
+  --accent: #FFD9A0;
+  --accent-soft: rgba(255, 217, 160, 0.14);
+  --success: #5FD38D;
+  --success-soft: rgba(95, 211, 141, 0.14);
+  --warning: #FFB454;
+  --warning-soft: rgba(255, 180, 84, 0.14);
+  --danger: #FF6B6B;
+  --danger-soft: rgba(255, 107, 107, 0.14);
+
+  --btn-primary-bg: #F5F1EE;
+  --btn-primary-text: #0C0B0A;
+  --btn-secondary-bg: rgba(34, 31, 35, 0.78);
+  --btn-secondary-text: #F5F1EE;
+
+  --glass-shadow: 0 14px 36px -12px rgba(0, 0, 0, 0.65), inset 0 1px 0 var(--rim);
+  --glass-shadow-sheet: 0 -20px 56px -12px rgba(0, 0, 0, 0.85), inset 0 1px 0 var(--rim);
+  --scrim: rgba(0, 0, 0, 0.68);
 }
 
-/* Sunlight mode (high contrast, +12.5% type scale, thicker focus rings) */
+/* =============================================================================
+ * Sunlight Mode (Rule 5): Zero glass, zero shader, zero blur, maximum contrast
+ * ============================================================================= */
 html[data-contrast="high"] {
   font-size: 112.5%;
-  --color-bg: #FFFFFF;
-  --color-surface: #FFFFFF;
-  --color-border: #1C1917;
-  --color-text: #000000;
-  --color-muted: #292524;
-  --color-accent: #312E81;
-  --color-success: #14532D;
-  --color-warning: #92400E;
-  --color-danger: #991B1B;
+  --bg: #FFFFFF;
+  --bg-deep: #FFFFFF;
+  --surface: #FFFFFF;
+  --surface-strong: #FFFFFF;
+  --surface-sheet: #FFFFFF;
+  --text: #000000;
+  --text-muted: #262220;
+  --rim: #000000;
+  --rim-subtle: #000000;
+  --ridge: #FFFFFF;
+  --accent: #5C3A00;
+  --accent-soft: #FFF4DC;
+  --success: #0C4F2A;
+  --success-soft: #E3F7EC;
+  --warning: #6E3B00;
+  --warning-soft: #FFF0D9;
+  --danger: #8A0F0F;
+  --danger-soft: #FDE7E7;
+
+  --btn-primary-bg: #000000;
+  --btn-primary-text: #FFFFFF;
+  --btn-secondary-bg: #FFFFFF;
+  --btn-secondary-text: #000000;
+
+  --glass-shadow: none;
+  --glass-shadow-sheet: 0 -2px 0 #000000;
+  --scrim: rgba(0, 0, 0, 0.72);
 }
 
 html[data-contrast="high"][data-theme="dark"] {
-  --color-bg: #000000;
-  --color-surface: #0A0A0A;
-  --color-border: #FFFFFF;
-  --color-text: #FFFFFF;
-  --color-muted: #E7E5E4;
-  --color-accent: #A5B4FC;
+  --bg: #000000;
+  --bg-deep: #000000;
+  --surface: #0A0A0A;
+  --surface-strong: #0A0A0A;
+  --surface-sheet: #0A0A0A;
+  --text: #FFFFFF;
+  --text-muted: #E6E1DD;
+  --rim: #FFFFFF;
+  --rim-subtle: #FFFFFF;
+  --ridge: #000000;
+  --accent: #FFE0A3;
+  --accent-soft: #2B200B;
+  --success: #7BF0A8;
+  --success-soft: #0A2E1A;
+  --warning: #FFC778;
+  --warning-soft: #301D05;
+  --danger: #FF8A8A;
+  --danger-soft: #330D0D;
+
+  --btn-primary-bg: #FFFFFF;
+  --btn-primary-text: #000000;
+  --btn-secondary-bg: #0A0A0A;
+  --btn-secondary-text: #FFFFFF;
 }
 
-html[data-contrast="high"] :focus-visible {
-  outline: 3px solid var(--color-accent);
-  outline-offset: 2px;
+html[data-contrast="high"] *,
+html[data-contrast="high"] *::before,
+html[data-contrast="high"] *::after {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
+html[data-contrast="high"] canvas {
+  display: none !important;
+}
+
+html[data-contrast="high"] .glass-card,
+html[data-contrast="high"] .glass-nav,
+html[data-contrast="high"] .glass-sheet {
+  border-width: 2px !important;
+  border-color: var(--rim) !important;
+  box-shadow: none !important;
+}
+
+/* =============================================================================
+ * Base Typography, Layout & Accessibility
+ * ============================================================================= */
 html,
 body {
-  background-color: var(--color-bg);
-  color: var(--color-text);
+  background-color: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans), var(--font-tamil), system-ui, -apple-system, sans-serif;
   min-height: 100dvh;
   overscroll-behavior: none;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--dur-theme) var(--ease-standard), color 320ms var(--ease-standard);
+}
+
+:focus-visible {
+  outline: 2.5px solid var(--accent);
+  outline-offset: 2px;
+}
+
+html[data-contrast="high"] :focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
 }
 
 /* iOS zoom prevention */
@@ -103,134 +245,106 @@ textarea {
   padding-top: max(12px, env(safe-area-inset-top));
 }
 
-/* =============================================================================
- * ANIMATED EXPERIENCE MODE — Unmistakable, smooth, responsive motion
- * ============================================================================= */
-@keyframes ui-card-enter {
-  from {
-    opacity: 0;
-    transform: translateY(12px) scale(0.985);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
+/* Liquid Glass surface helpers */
+.glass-card {
+  background-color: var(--surface);
+  border: 1px solid var(--rim-subtle);
+  border-radius: var(--radius-card);
+  box-shadow: var(--glass-shadow);
 }
 
-@keyframes ui-modal-pop {
-  from {
-    opacity: 0;
-    transform: translateY(16px) scale(0.94);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
+.glass-nav {
+  background-color: var(--surface-strong);
+  backdrop-filter: blur(20px) saturate(135%);
+  -webkit-backdrop-filter: blur(20px) saturate(135%);
+  border: 1px solid var(--rim-subtle);
+  box-shadow: var(--glass-shadow);
 }
 
-@keyframes ui-drawer-slide {
-  from {
-    opacity: 0.4;
-    transform: translateX(36px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
+.glass-sheet {
+  background-color: var(--surface-sheet);
+  backdrop-filter: blur(22px) saturate(130%);
+  -webkit-backdrop-filter: blur(22px) saturate(130%);
+  border-top: 1px solid var(--rim-subtle);
+  border-left: 1px solid var(--rim-subtle);
+  border-right: 1px solid var(--rim-subtle);
+  border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+  box-shadow: var(--glass-shadow-sheet);
 }
 
-@keyframes ui-status-breathe {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 rgba(79, 70, 229, 0.25);
+/* Shimmer skeleton */
+@keyframes glass-shimmer {
+  0% {
+    opacity: 0.42;
   }
   50% {
-    box-shadow: 0 0 0 6px rgba(79, 70, 229, 0);
+    opacity: 0.78;
   }
-}
-
-@keyframes ui-live-glow {
-  0%,
   100% {
-    box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.28);
-  }
-  50% {
-    box-shadow: 0 0 0 6px rgba(22, 163, 74, 0);
+    opacity: 0.42;
   }
 }
 
-/* Smooth transitions on interactive controls */
-html[data-experience="animated"] button,
-html[data-experience="animated"] a,
-html[data-experience="animated"] input,
-html[data-experience="animated"] select,
-html[data-experience="animated"] textarea,
-html[data-experience="animated"] [role="button"],
-html[data-experience="animated"] tr {
-  transition-property: background-color, border-color, color, opacity, transform, box-shadow;
-  transition-duration: var(--dur-fast);
-  transition-timing-function: var(--ease-spring);
+.glass-skeleton {
+  background-color: var(--rim-subtle);
+  animation: glass-shimmer 1.4s ease-in-out infinite;
 }
 
-/* Tactile button lift & press */
-html[data-experience="animated"] button:hover:not(:disabled) {
-  transform: translateY(-1px);
+/* Page entrance (180-220ms fade + 8px rise, transform & opacity only) */
+@keyframes glass-page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
-html[data-experience="animated"] button.bg-accent:hover:not(:disabled),
-html[data-experience="animated"] button.bg-success:hover:not(:disabled),
-html[data-experience="animated"] button.bg-danger:hover:not(:disabled) {
-  transform: translateY(-2px);
-  box-shadow: 0 10px 22px -6px rgba(79, 70, 229, 0.35);
+.glass-page-enter {
+  animation: glass-page-enter var(--dur-page) var(--ease-standard) both;
 }
 
-html[data-experience="animated"] button:active:not(:disabled) {
-  transform: scale(0.96);
+/* Print Isolation (Section 6): No glass, no shader, no dark theme in print */
+@media print {
+  html,
+  body,
+  html[data-theme="dark"],
+  html[data-theme="dark"] body,
+  html[data-contrast="high"],
+  html[data-contrast="high"] body {
+    background: #FFFFFF !important;
+    background-color: #FFFFFF !important;
+    color: #1A1716 !important;
+    transition: none !important;
+    animation: none !important;
+  }
+
+  .glass-nav,
+  .glass-sheet,
+  canvas {
+    display: none !important;
+  }
+
+  .glass-card {
+    background: #FFFFFF !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
 }
 
-/* Smooth entrance on all cards & view panels */
-html[data-experience="animated"] .rounded-card.shadow-soft {
-  animation: ui-card-enter var(--dur-base) var(--ease-spring) both;
-  transition: transform var(--dur-base) var(--ease-spring), box-shadow var(--dur-base) var(--ease-spring), border-color var(--dur-fast) ease;
-}
-
-html[data-experience="animated"] .rounded-card.shadow-soft:hover {
-  box-shadow: 0 12px 26px -10px rgba(28, 25, 23, 0.14);
-}
-
-/* Staggered card entrance in grids */
-html[data-experience="animated"] .grid > .rounded-card:nth-child(2) { animation-delay: 35ms; }
-html[data-experience="animated"] .grid > .rounded-card:nth-child(3) { animation-delay: 70ms; }
-html[data-experience="animated"] .grid > .rounded-card:nth-child(4) { animation-delay: 105ms; }
-html[data-experience="animated"] .grid > .rounded-card:nth-child(5) { animation-delay: 140ms; }
-html[data-experience="animated"] .grid > .rounded-card:nth-child(6) { animation-delay: 175ms; }
-
-/* Dialog pop & drawer slide */
-html[data-experience="animated"] [role="dialog"] > div,
-html[data-experience="animated"] [role="dialog"] > form {
-  animation: ui-modal-pop var(--dur-base) var(--ease-spring) both;
-}
-
-html[data-experience="animated"] aside.fixed {
-  animation: ui-drawer-slide var(--dur-base) var(--ease-spring) both;
-}
-
-/* Subtle breathing glow on live status pills */
-html[data-experience="animated"] .rounded-full.bg-success\/15 {
-  animation: ui-live-glow 2.4s ease-in-out infinite;
-}
-
-html[data-experience="animated"] .rounded-full.bg-accent\/15 {
-  animation: ui-status-breathe 2.6s ease-in-out infinite;
-}
-
-/* =============================================================================
- * BASIC EXPERIENCE MODE — Instant, crisp zero-motion UI (zero animations)
- * ============================================================================= */
-html[data-experience="basic"] *,
-html[data-experience="basic"] *::before,
-html[data-experience="basic"] *::after {
-  animation: none !important;
-  transition: none !important;
-  transform: none !important;
+@media (prefers-reduced-motion: reduce) {
+  html,
+  body {
+    transition-duration: 120ms !important;
+  }
+  .glass-skeleton {
+    animation: none !important;
+    opacity: 0.55;
+  }
+  .glass-page-enter {
+    animation: none !important;
+  }
 }

@@ -49,12 +49,12 @@ export function HubCommandPalette({
       onClick={() => onOpenChange(false)}
     >
       <div
-        className="w-full max-w-lg bg-surface border border-border rounded-card shadow-soft overflow-hidden"
+        className="w-full max-w-lg glass-card overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         <Command label="Hub Command Palette">
-          <div className="flex items-center gap-2 px-3.5 border-b border-border">
-            <Search className="w-4 h-4 text-muted shrink-0" />
+          <div className="flex items-center gap-2 px-3.5 border-b border-[var(--rim-subtle)]">
+            <Search className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
             <Command.Input
               autoFocus
               placeholder="Jump to tab, team #, church, or action..."
@@ -62,11 +62,11 @@ export function HubCommandPalette({
             />
           </div>
           <Command.List className="max-h-80 overflow-y-auto p-2 text-sm space-y-2">
-            <Command.Empty className="py-6 text-center text-xs text-muted">
+            <Command.Empty className="py-6 text-center text-xs text-[var(--text-muted)]">
               No matching commands or teams.
             </Command.Empty>
 
-            <Command.Group heading="Navigation" className="text-[11px] font-semibold text-muted px-2">
+            <Command.Group heading="Navigation" className="text-[11px] font-semibold text-[var(--text-muted)] px-2">
               {[
                 { id: "leaderboard", label: "Leaderboard" },
                 { id: "dispatch", label: "Dispatch & Course Map" },
@@ -84,20 +84,20 @@ export function HubCommandPalette({
                     onSelectTab(item.id);
                     onOpenChange(false);
                   }}
-                  className="px-2.5 py-2 rounded-card text-text cursor-pointer aria-selected:bg-accent aria-selected:text-white"
+                  className="px-2.5 py-2 rounded-[24px] text-[var(--text)] cursor-pointer aria-selected:bg-[var(--btn-primary-bg)] aria-selected:text-[var(--btn-primary-text)]"
                 >
                   {item.label}
                 </Command.Item>
               ))}
             </Command.Group>
 
-            <Command.Group heading="Print" className="text-[11px] font-semibold text-muted px-2">
+            <Command.Group heading="Print" className="text-[11px] font-semibold text-[var(--text-muted)] px-2">
               <Command.Item
                 onSelect={() => {
                   onPrintCards();
                   onOpenChange(false);
                 }}
-                className="px-2.5 py-2 rounded-card text-text cursor-pointer aria-selected:bg-accent aria-selected:text-white"
+                className="px-2.5 py-2 rounded-[24px] text-[var(--text)] cursor-pointer aria-selected:bg-[var(--btn-primary-bg)] aria-selected:text-[var(--btn-primary-text)]"
               >
                 Print Team QR Cards
               </Command.Item>
@@ -107,7 +107,7 @@ export function HubCommandPalette({
                     onPrintClues();
                     onOpenChange(false);
                   }}
-                  className="px-2.5 py-2 rounded-card text-text cursor-pointer aria-selected:bg-accent aria-selected:text-white"
+                  className="px-2.5 py-2 rounded-[24px] text-[var(--text)] cursor-pointer aria-selected:bg-[var(--btn-primary-bg)] aria-selected:text-[var(--btn-primary-text)]"
                 >
                   Print Clue Envelopes &amp; Finale Master Sheet
                 </Command.Item>
@@ -117,14 +117,14 @@ export function HubCommandPalette({
                   onPrintCertificates();
                   onOpenChange(false);
                 }}
-                className="px-2.5 py-2 rounded-card text-text cursor-pointer aria-selected:bg-accent aria-selected:text-white"
+                className="px-2.5 py-2 rounded-[24px] text-[var(--text)] cursor-pointer aria-selected:bg-[var(--btn-primary-bg)] aria-selected:text-[var(--btn-primary-text)]"
               >
                 Print A4 Award Certificates
               </Command.Item>
             </Command.Group>
 
             {teams.length > 0 && (
-              <Command.Group heading="Teams" className="text-[11px] font-semibold text-muted px-2">
+              <Command.Group heading="Teams" className="text-[11px] font-semibold text-[var(--text-muted)] px-2">
                 {teams.slice(0, 30).map((tm) => (
                   <Command.Item
                     key={tm.id}
@@ -133,7 +133,7 @@ export function HubCommandPalette({
                       onSelectTeam(tm.id);
                       onOpenChange(false);
                     }}
-                    className="px-2.5 py-2 rounded-card text-text cursor-pointer aria-selected:bg-accent aria-selected:text-white tabular-nums"
+                    className="px-2.5 py-2 rounded-[24px] text-[var(--text)] cursor-pointer aria-selected:bg-[var(--btn-primary-bg)] aria-selected:text-[var(--btn-primary-text)] tabular-nums"
                   >
                     #{tm.number} · {tm.church} {tm.team_name ? "(" + tm.team_name + ")" : ""}
                   </Command.Item>

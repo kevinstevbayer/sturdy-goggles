@@ -59,20 +59,20 @@ export default function PrintCertificatesPage() {
   };
 
   return (
-    <div className="min-h-[100dvh] bg-bg p-4 print:p-0 print:bg-white">
+    <div className="min-h-[100dvh] bg-[var(--surface)] p-4 print:p-0 print:bg-white">
       <style>{`@page { size: A4 landscape; margin: 12mm; }`}</style>
       <div className="print:hidden flex items-center justify-between max-w-5xl mx-auto mb-6">
         <button
           type="button"
           onClick={() => router.back()}
-          className="h-10 px-4 rounded-card border border-border bg-surface text-sm font-medium"
+          className="h-10 px-4 glass-card text-sm font-medium"
         >
           Back
         </button>
         <button
           type="button"
           onClick={() => window.print()}
-          className="h-10 px-4 rounded-card bg-accent text-white text-sm font-semibold inline-flex items-center gap-2"
+          className="h-10 px-4 rounded-[24px] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] text-sm font-semibold inline-flex items-center gap-2"
         >
           <Printer className="w-4 h-4" />
           <span>Print certificates</span>
@@ -83,33 +83,33 @@ export default function PrintCertificatesPage() {
         {scoring.leaderboard.map((row) => (
           <section
             key={row.team_id}
-            className="max-w-4xl mx-auto bg-surface border-2 border-border rounded-card p-10 flex flex-col justify-between min-h-[175mm] break-after-page print:border-black print:rounded-none"
+            className="max-w-4xl mx-auto bg-[var(--surface-strong)] border-2 border-[var(--rim-subtle)] rounded-[24px] p-10 flex flex-col justify-between min-h-[175mm] break-after-page print:border-black print:rounded-none"
           >
-            <div className="flex items-center justify-between border-b border-border pb-4">
+            <div className="flex items-center justify-between border-b border-[var(--rim-subtle)] pb-4">
               <BrandMark eventName={settings?.event_name} size="lg" />
-              <span className="text-sm font-semibold text-muted tabular-nums">
+              <span className="text-sm font-semibold text-[var(--text-muted)] tabular-nums">
                 Team #{row.team_number}
               </span>
             </div>
 
             <div className="text-center space-y-3 py-8">
-              <p className="text-sm uppercase tracking-widest text-accent font-semibold">
+              <p className="text-sm uppercase tracking-widest text-[var(--accent)] font-semibold">
                 {placementLabel(row.overall_rank)}
               </p>
               <h1 className="text-4xl font-bold">
                 {row.team_name ? row.team_name : "Team #" + row.team_number}
               </h1>
-              <p className="text-xl text-muted">{row.church}</p>
+              <p className="text-xl text-[var(--text-muted)]">{row.church}</p>
               <p className="text-base font-semibold tabular-nums pt-2">
                 {row.grand_total.toFixed(1)} points
               </p>
             </div>
 
-            <footer className="border-t border-border pt-4 text-center space-y-1">
-              <p className="text-sm italic text-text">
+            <footer className="border-t border-[var(--rim-subtle)] pt-4 text-center space-y-1">
+              <p className="text-sm italic text-[var(--text)]">
                 {settings?.scripture_text ?? "Let us run with endurance the race that is set before us."}
               </p>
-              <p className="text-xs text-muted font-medium">
+              <p className="text-xs text-[var(--text-muted)] font-medium">
                 {settings?.scripture_ref ?? "Hebrews 12:1"} ({settings?.scripture_translation ?? "WEB"})
               </p>
             </footer>

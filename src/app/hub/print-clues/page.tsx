@@ -51,15 +51,15 @@ export default function PrintCluesPage() {
   if (!authorized) return null;
 
   return (
-    <div className="print-clues-root min-h-[100dvh] bg-bg text-text p-4">
+    <div className="print-clues-root min-h-[100dvh] bg-[var(--surface)] text-[var(--text)] p-4">
       {/* SCREEN-ONLY TOOLBAR (hidden completely on print) */}
-      <div className="no-print max-w-5xl mx-auto mb-6 bg-surface border border-border rounded-card p-4 shadow-soft space-y-3">
+      <div className="no-print max-w-5xl mx-auto mb-6 glass-card p-4  space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={() => router.back()}
-              className="h-9 px-3 rounded-card border border-border bg-bg text-xs font-medium"
+              className="h-9 px-3 rounded-2xl border border-[var(--rim-subtle)] bg-[var(--surface)] text-xs font-medium"
             >
               Back
             </button>
@@ -67,7 +67,7 @@ export default function PrintCluesPage() {
               <h1 className="text-sm font-bold">
                 Silent Witness Clues &amp; 5-Piece Etched Jigsaw Printables
               </h1>
-              <p className="text-xs text-muted">
+              <p className="text-xs text-[var(--text-muted)]">
                 3 Concealed Sub-Stations (α, β, γ · 7–7–6 Split) · Bilingual EN + தமிழ் · Straight-Cut 74×74 mm
               </p>
             </div>
@@ -77,7 +77,7 @@ export default function PrintCluesPage() {
             <button
               type="button"
               onClick={() => setShowPrintHelp((v) => !v)}
-              className="h-10 px-3 rounded-card border border-border bg-bg text-xs font-medium inline-flex items-center gap-1.5"
+              className="h-10 px-3 rounded-2xl border border-[var(--rim-subtle)] bg-[var(--surface)] text-xs font-medium inline-flex items-center gap-1.5"
             >
               <Info className="w-4 h-4" />
               <span>How to print</span>
@@ -85,7 +85,7 @@ export default function PrintCluesPage() {
             <button
               type="button"
               onClick={() => window.print()}
-              className="h-10 px-4 rounded-card bg-accent text-white text-xs font-semibold inline-flex items-center gap-1.5"
+              className="h-10 px-4 rounded-[24px] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] text-xs font-semibold inline-flex items-center gap-1.5"
             >
               <Printer className="w-4 h-4" />
               <span>Print / Save PDF</span>
@@ -94,14 +94,14 @@ export default function PrintCluesPage() {
         </div>
 
         {/* Navigation Tabs */}
-        <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-border text-xs">
-          <div className="inline-flex flex-wrap rounded-card border border-border bg-bg p-0.5">
+        <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-[var(--rim-subtle)] text-xs">
+          <div className="inline-flex flex-wrap rounded-2xl border border-[var(--rim-subtle)] bg-[var(--surface)] p-0.5">
             <button
               type="button"
               onClick={() => setTab("preview")}
               className={
                 "px-2.5 py-1.5 rounded-[8px] font-semibold inline-flex items-center gap-1 " +
-                (tab === "preview" ? "bg-accent text-white" : "text-muted")
+                (tab === "preview" ? "bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]" : "text-[var(--text-muted)]")
               }
             >
               <Compass className="w-3.5 h-3.5" />
@@ -112,7 +112,7 @@ export default function PrintCluesPage() {
               onClick={() => setTab("cards")}
               className={
                 "px-2.5 py-1.5 rounded-[8px] font-semibold inline-flex items-center gap-1 " +
-                (tab === "cards" ? "bg-accent text-white" : "text-muted")
+                (tab === "cards" ? "bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]" : "text-[var(--text-muted)]")
               }
             >
               <Scissors className="w-3.5 h-3.5" />
@@ -123,7 +123,7 @@ export default function PrintCluesPage() {
               onClick={() => setTab("verdict")}
               className={
                 "px-2.5 py-1.5 rounded-[8px] font-semibold inline-flex items-center gap-1 " +
-                (tab === "verdict" ? "bg-accent text-white" : "text-muted")
+                (tab === "verdict" ? "bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]" : "text-[var(--text-muted)]")
               }
             >
               <FileText className="w-3.5 h-3.5" />
@@ -134,7 +134,7 @@ export default function PrintCluesPage() {
               onClick={() => setTab("judges_key")}
               className={
                 "px-2.5 py-1.5 rounded-[8px] font-semibold inline-flex items-center gap-1 " +
-                (tab === "judges_key" ? "bg-accent text-white" : "text-muted")
+                (tab === "judges_key" ? "bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]" : "text-[var(--text-muted)]")
               }
             >
               <ShieldCheck className="w-3.5 h-3.5" />
@@ -145,7 +145,7 @@ export default function PrintCluesPage() {
               onClick={() => setTab("headsup")}
               className={
                 "px-2.5 py-1.5 rounded-[8px] font-semibold inline-flex items-center gap-1 " +
-                (tab === "headsup" ? "bg-accent text-white" : "text-muted")
+                (tab === "headsup" ? "bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]" : "text-[var(--text-muted)]")
               }
             >
               <Layers className="w-3.5 h-3.5" />
@@ -160,7 +160,7 @@ export default function PrintCluesPage() {
                 value={swBoxFilter}
                 onChange={(e) => setSwBoxFilter(e.target.value as "ALL" | BoxKey)}
                 aria-label="Select Box"
-                className="h-9 px-2.5 rounded-card border border-border bg-bg font-medium"
+                className="h-9 px-2.5 rounded-2xl border border-[var(--rim-subtle)] bg-[var(--surface)] font-medium"
               >
                 <option value="ALL">All 3 Boxes (α, β, γ)</option>
                 <option value="alpha">Box α — 6A Back Building Stairs (7 sets)</option>
@@ -176,7 +176,7 @@ export default function PrintCluesPage() {
                   )
                 }
                 aria-label="Select Station"
-                className="h-9 px-2.5 rounded-card border border-border bg-bg font-medium"
+                className="h-9 px-2.5 rounded-2xl border border-[var(--rim-subtle)] bg-[var(--surface)] font-medium"
               >
                 <option value="ALL">All Stations (S1–S5)</option>
                 {([1, 2, 3, 4, 5] as CoreStationNum[]).map((id) => (
@@ -190,7 +190,7 @@ export default function PrintCluesPage() {
                 value={swCopyMode}
                 onChange={(e) => setSwCopyMode(e.target.value as "sample_1" | "full_776")}
                 aria-label="Copy count"
-                className="h-9 px-2.5 rounded-card border border-border bg-bg font-medium"
+                className="h-9 px-2.5 rounded-2xl border border-[var(--rim-subtle)] bg-[var(--surface)] font-medium"
               >
                 <option value="sample_1">Test Print (1 Set = 15 cards)</option>
                 <option value="full_776">Full Event (7–7–6 Split = 100 cards)</option>
@@ -200,14 +200,14 @@ export default function PrintCluesPage() {
                 value={languageMode}
                 onChange={(e) => setLanguageMode(e.target.value as ClueLanguageMode)}
                 aria-label="Riddle language"
-                className="h-9 px-2.5 rounded-card border border-border bg-bg font-medium"
+                className="h-9 px-2.5 rounded-2xl border border-[var(--rim-subtle)] bg-[var(--surface)] font-medium"
               >
                 <option value="both">Bilingual (EN + தமிழ்)</option>
                 <option value="en">English only</option>
                 <option value="ta">தமிழ் only</option>
               </select>
 
-              <label className="inline-flex items-center gap-1.5 px-2.5 h-9 rounded-card border border-border bg-bg cursor-pointer font-medium">
+              <label className="inline-flex items-center gap-1.5 px-2.5 h-9 rounded-2xl border border-[var(--rim-subtle)] bg-[var(--surface)] cursor-pointer font-medium">
                 <input
                   type="checkbox"
                   checked={duplexBacks}
@@ -225,7 +225,7 @@ export default function PrintCluesPage() {
                 value={headsUpDifficulty}
                 onChange={(e) => setHeadsUpDifficulty(e.target.value as "ALL" | HeadsUpDifficulty)}
                 aria-label="Heads Up difficulty"
-                className="h-9 px-2.5 rounded-card border border-border bg-bg font-medium"
+                className="h-9 px-2.5 rounded-2xl border border-[var(--rim-subtle)] bg-[var(--surface)] font-medium"
               >
                 <option value="ALL">All 48 Cards (6 A4 sheets)</option>
                 <option value="easy">Easy Only — 24 Cards (3 A4 sheets)</option>
@@ -236,14 +236,14 @@ export default function PrintCluesPage() {
                 value={languageMode}
                 onChange={(e) => setLanguageMode(e.target.value as ClueLanguageMode)}
                 aria-label="Card language"
-                className="h-9 px-2.5 rounded-card border border-border bg-bg font-medium"
+                className="h-9 px-2.5 rounded-2xl border border-[var(--rim-subtle)] bg-[var(--surface)] font-medium"
               >
                 <option value="both">Bilingual (EN + தமிழ்)</option>
                 <option value="en">English only</option>
                 <option value="ta">தமிழ் only</option>
               </select>
 
-              <label className="inline-flex items-center gap-1.5 px-2.5 h-9 rounded-card border border-border bg-bg cursor-pointer font-medium">
+              <label className="inline-flex items-center gap-1.5 px-2.5 h-9 rounded-2xl border border-[var(--rim-subtle)] bg-[var(--surface)] cursor-pointer font-medium">
                 <input
                   type="checkbox"
                   checked={showHeadsUpHints}
@@ -257,9 +257,9 @@ export default function PrintCluesPage() {
 
         {/* How to Print note */}
         {showPrintHelp && (
-          <div className="text-xs bg-accent/10 border border-accent/30 rounded-card p-3 space-y-1">
-            <p className="font-semibold text-accent">How to Print (Chrome / Edge)</p>
-            <p className="text-text">
+          <div className="text-xs bg-[var(--accent-soft)] border border-[var(--accent)]/30 rounded-[24px] p-3 space-y-1">
+            <p className="font-semibold text-[var(--accent)]">How to Print (Chrome / Edge)</p>
+            <p className="text-[var(--text)]">
               Paper size: <strong>A4</strong> · Scale: <strong>100%</strong> · Margins:{" "}
               <strong>None</strong> · <strong>Background graphics ON</strong> ·{" "}
               <strong>Headers &amp; footers OFF</strong>. For Jigsaw Cards, enable{" "}
