@@ -91,8 +91,12 @@ export function HubTeamsToolbar({
         members: members.map((m) => ({ name: m.name.trim(), gender: m.gender }))
       });
       setAddOpen(false);
-    } catch {
-      setErr("Could not add team. Check if that team number already exists.");
+    } catch (e) {
+      const msg =
+        e && typeof e === "object" && "message" in e && typeof (e as { message?: unknown }).message === "string"
+          ? (e as { message: string }).message
+          : "Could not add team. Check if that team number already exists.";
+      setErr(msg);
     } finally {
       setBusy(false);
     }
@@ -194,7 +198,7 @@ export function HubTeamsToolbar({
         title="Add team"
         subtitle="Automatically assigns a balanced route (A–E) and QR token"
       >
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} autoComplete="off" className="space-y-4">
           <GlassInput
             id="add-team-number"
             label="Team Number"
@@ -211,6 +215,7 @@ export function HubTeamsToolbar({
             value={church}
             onChange={(e) => setChurch(e.target.value)}
             placeholder="e.g. Grace Fellowship"
+            autoComplete="off"
             required
           />
 
@@ -226,6 +231,7 @@ export function HubTeamsToolbar({
                   onChange={(e) => updateMember(idx, { name: e.target.value })}
                   placeholder={"Member " + (idx + 1) + " name"}
                   aria-label={"Member " + (idx + 1) + " name"}
+                  autoComplete="off"
                 />
                 <Select
                   value={member.gender}

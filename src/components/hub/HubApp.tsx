@@ -1081,17 +1081,45 @@ export function HubApp() {
                   .map((m) => m.name.trim())
                   .filter(Boolean)
                   .join(", ");
-                const { error } = await supabase.from("teams").insert({
+                const basePayload = {
                   number,
                   church,
                   team_name: joinedNames || null,
-                  roster: members,
                   token: Math.random().toString(36).slice(2, 10).toUpperCase(),
                   route: (number - 1) % 5,
                   quest_track_id: ((number - 1) % 20) + 1,
                   checked_in_at: new Date().toISOString()
-                });
-                if (error) throw error;
+                };
+
+                let { data: inserted, error } = await supabase
+                  .from("teams")
+                  .insert({ ...basePayload, roster: members })
+                  .select("*")
+                  .single();
+
+                // Fallback if DB hasn't run the optional Phase 2 roster migration yet
+                if (error && (error.code === "PGRST204" || error.code === "42703" || /roster/i.test(error.message))) {
+                  const retry = await supabase
+                    .from("teams")
+                    .insert(basePayload)
+                    .select("*")
+                    .single();
+                  inserted = retry.data;
+                  error = retry.error;
+                }
+
+                if (error) {
+                  throw new Error(error.message || "Failed to save team");
+                }
+                if (!inserted) {
+                  throw new Error("Team insert was blocked by permissions (no row returned).");
+                }
+
+                setTeams((prev) =>
+                  [...prev.filter((tm) => tm.id !== (inserted as TeamRow).id), inserted as TeamRow].sort(
+                    (a, b) => a.number - b.number
+                  )
+                );
                 await loadAll(session);
               }}
               onScanLaunch={() => setCheckInOpen(true)}
@@ -1103,54 +1131,7 @@ export function HubApp() {
               onPrintClues={() => router.push("/hub/print-clues")}
               onPrintCards={() => router.push("/hub/print-cards")}
             />
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h1 className="text-lg font-semibold">{t("hub.tab_teams")}</h1>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => setHubScanMode("launch")}
-                  className="h-9 px-3 glass-card text-xs font-medium inline-flex items-center gap-1.5"
-                >
-                  <Camera className="w-3.5 h-3.5" />
-                  <span>{t("hub.scan_launch")}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setHubScanMode("finish")}
-                  className="h-9 px-3 glass-card text-xs font-medium inline-flex items-center gap-1.5"
-                >
-                  <Camera className="w-3.5 h-3.5" />
-                  <span>{t("hub.scan_finish")}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setBulkOpen((b) => !b);
-                    setBulkMsg(null);
-                  }}
-                  className="h-9 px-3 glass-card text-xs font-medium inline-flex items-center gap-1.5"
-                >
-                  <Upload className="w-3.5 h-3.5" />
-                  <span>Bulk CSV Import</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => router.push("/hub/print-clues")}
-                  className="h-9 px-3 rounded-[24px] border border-[var(--accent)]/50 bg-[var(--accent-soft)] text-[var(--accent)] text-xs font-semibold inline-flex items-center gap-1.5"
-                >
-                  <Printer className="w-3.5 h-3.5" />
-                  <span>Print Clues</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => router.push("/hub/print-cards")}
-                  className="h-9 px-3 rounded-[24px] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] text-xs font-semibold inline-flex items-center gap-1.5"
-                >
-                  <Printer className="w-3.5 h-3.5" />
-                  <span>{t("common.print")}</span>
-                </button>
-              </div>
-            </div>
+            
 
             {hubScanMode && (
               <div className="max-w-sm">

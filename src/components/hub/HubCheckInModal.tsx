@@ -95,17 +95,26 @@ export function HubCheckInModal({
       .map((m) => m.name)
       .filter(Boolean)
       .join(", ");
-    await supabase.from("teams").insert({
+    const baseWalkIn = {
       number: nextNum,
       church: walkInChurch.trim(),
       team_name: joinedNames || null,
-      roster,
       token,
       route: balancedRoute,
       quest_track_id: ((nextNum - 1) % 20) + 1,
-      status: "active",
       checked_in_at: new Date().toISOString()
-    });
+    };
+    let { error: walkErr } = await supabase
+      .from("teams")
+      .insert({ ...baseWalkIn, roster, status: "active" });
+    if (walkErr && (walkErr.code === "PGRST204" || walkErr.code === "42703" || /roster|status/i.test(walkErr.message))) {
+      const retry = await supabase.from("teams").insert(baseWalkIn);
+      walkErr = retry.error;
+    }
+    if (walkErr) {
+      setFeedback("Could not add walk-in: " + walkErr.message);
+      return;
+    }
     setFeedback(
       "Added Walk-In Team #" + nextNum + " on Route " + String.fromCharCode(65 + balancedRoute)
     );
