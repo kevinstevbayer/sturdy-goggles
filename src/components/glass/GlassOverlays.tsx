@@ -30,6 +30,8 @@ export function BottomSheet({
   const reducedMotion = useReducedMotion();
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const startYRef = useRef<number | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!open) return;
@@ -38,16 +40,21 @@ export function BottomSheet({
     document.body.style.overflow = "hidden";
 
     const focusTimer = window.setTimeout(() => {
-      const focusable = sheetRef.current?.querySelector<HTMLElement>(
-        'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+      const activeInside = sheetRef.current?.contains(document.activeElement);
+      if (activeInside) return;
+      const firstInput = sheetRef.current?.querySelector<HTMLElement>(
+        'input:not(:disabled), select:not(:disabled), textarea:not(:disabled)'
       );
-      focusable?.focus();
+      const fallback = sheetRef.current?.querySelector<HTMLElement>(
+        'button:not([aria-label="Close"]):not(:disabled), [href], [tabindex]:not([tabindex="-1"])'
+      );
+      (firstInput ?? fallback)?.focus();
     }, 30);
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (e.key === "Tab" && sheetRef.current) {
@@ -76,7 +83,7 @@ export function BottomSheet({
       document.body.style.overflow = prevOverflow;
       prevActive?.focus?.();
     };
-  }, [open, onClose]);
+  }, [open]);
 
   return (
     <AnimatePresence>
