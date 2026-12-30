@@ -4,10 +4,11 @@ export const MAX_MEMBER_NAME_LENGTH = 50;
 
 /**
  * Normalizes a church name for duplicate detection:
- * trims leading/trailing spaces, collapses internal whitespace, and lowercases.
+ * removes ALL whitespace (spaces, tabs, newlines) and lowercases.
+ * e.g. "c s j" and "CSJ" both normalize to "csj".
  */
 export function normalizeChurchName(name: string): string {
-  return name.trim().replace(/\s+/g, " ").toLowerCase();
+  return name.replace(/\s+/g, "").toLowerCase();
 }
 
 /**

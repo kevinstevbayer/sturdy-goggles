@@ -28,13 +28,15 @@ describe("Team validation & numbering rules", () => {
     ).toBe(4);
   });
 
-  it("detects duplicate church names ignoring case and extra spacing (Req 2)", () => {
+  it("detects duplicate church names ignoring case and ALL spacing (Req 2)", () => {
     const teams = [
       { id: "t1", church: "  Grace   Fellowship ", deleted_at: null },
-      { id: "t2", church: "Old Archived Church", deleted_at: "2027-01-01T00:00:00Z" }
+      { id: "t2", church: "Old Archived Church", deleted_at: "2027-01-01T00:00:00Z" },
+      { id: "t3", church: "csj", deleted_at: null }
     ];
     expect(isDuplicateChurchName("grace fellowship", teams)).toBe(true);
     expect(isDuplicateChurchName("GRACE    FELLOWSHIP", teams)).toBe(true);
+    expect(isDuplicateChurchName("c s j", teams)).toBe(true);
     expect(isDuplicateChurchName("New Hope Chapel", teams)).toBe(false);
     // Archived church should NOT block creating a new team with that church name
     expect(isDuplicateChurchName("old archived church", teams)).toBe(false);

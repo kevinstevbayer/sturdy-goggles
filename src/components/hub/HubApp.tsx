@@ -180,6 +180,8 @@ export function HubApp() {
   const [confirmHardDeleteTeamId, setConfirmHardDeleteTeamId] = useState<string | null>(null);
   const [confirmDeleteAttemptId, setConfirmDeleteAttemptId] = useState<string | null>(null);
   const [confirmClearAudit, setConfirmClearAudit] = useState(false);
+  const [auditError, setAuditError] = useState<string | null>(null);
+  const [editTeamNameInput, setEditTeamNameInput] = useState("");
   const [moreOpen, setMoreOpen] = useState(false);
   const primaryNavIds = ["leaderboard", "dispatch", "teams", "stations"];
   const mobileActiveNavId = primaryNavIds.includes(tab) ? tab : "more";
@@ -1375,7 +1377,12 @@ export function HubApp() {
             ) : teams.length === 0 ? null : (
               <div className="glass-card divide-y divide-[var(--rim-subtle)]">
                 {partitionTeamsByDeleted(teams).visibleTeams.map((tm) => (
-                  <div key={tm.id} className="p-3 flex flex-wrap items-center justify-between gap-3 text-sm">
+                  <div key={tm.id}
+                    onClick={(e) => {
+                      if ((e.target as HTMLElement).closest("button, select, input, a")) return;
+                      setEditTeamNameInput(tm.team_name ?? "");
+                      setDrawerTeamId(tm.id);
+                    }} className="p-3 flex flex-wrap items-center justify-between gap-3 text-sm">
                     <div>
                       <span className="font-semibold tabular-nums">#{tm.number}</span>{" "}
                       <span>{tm.church}</span>{" "}
@@ -1604,7 +1611,56 @@ export function HubApp() {
 
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center justify-between gap-2">
                 <h2 className="text-sm font-semibold text-[var(--text-muted)]">Audit trail</h2>
+                {auditLog.length > 0 && (
+                  confirmClearAudit ? (
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setConfirmClearAudit(false)}
+                        className="min-h-[32px] px-3 rounded-full border border-[var(--rim-subtle)] text-xs font-semibold"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          setAuditError(null);
+                          const supabase = getSupabaseClient(session);
+                          const { error } = await supabase.rpc("hub_clear_audit_log");
+                          setConfirmClearAudit(false);
+                          if (error) {
+                            setAuditError(mapDbErrorToUserMessage(error, "Could not clear audit log."));
+                          } else {
+                            setAuditLog([]);
+                            await loadAll(session);
+                          }
+                        }}
+                        className="min-h-[32px] px-3 rounded-full bg-[var(--danger)] text-white text-xs font-bold"
+                      >
+                        Confirm Clear All
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAuditError(null);
+                        setConfirmClearAudit(true);
+                      }}
+                      className="min-h-[32px] px-3 rounded-full border border-[var(--danger)]/50 text-[var(--danger)] text-xs font-semibold"
+                    >
+                      Clear log
+                    </button>
+                  )
+                )}
+              </div>
+              {auditError && (
+                <p role="alert" className="text-xs font-semibold text-[var(--danger)]">
+                  {auditError}
+                </p>
+              )}
                 {auditLog.length > 0 && (
                   confirmClearAudit ? (
                     <div className="flex items-center gap-1.5">
