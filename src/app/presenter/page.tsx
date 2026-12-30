@@ -332,12 +332,12 @@ export default function PresenterPage() {
                             </div>
                           )}
                           <p className="text-[36px] leading-none font-black tabular-nums text-[var(--text)]">
-                            Team #{slot.row.team_number}
+                            Team #{String(slot.row.team_number).padStart(2, "0")}
                           </p>
-                          <p className="text-xl font-bold text-[var(--text)]">{slot.row.church}</p>
                           {slot.row.team_name && (
-                            <p className="text-sm text-[var(--text-muted)]">{slot.row.team_name}</p>
+                            <p className="text-2xl font-extrabold text-[var(--accent)]">{slot.row.team_name}</p>
                           )}
+                          <p className="text-lg font-bold text-[var(--text)]">{slot.row.church}</p>
                           <p className="text-[28px] font-extrabold text-[var(--accent)] tabular-nums pt-2">
                             {slot.row.grand_total.toFixed(1)} pts
                           </p>
@@ -471,10 +471,12 @@ export default function PresenterPage() {
 
                         <div className="min-w-0">
                           <p className="font-extrabold text-xl truncate tabular-nums text-[var(--text)]">
-                            #{row.team_number} · {row.church}
+                            #{String(row.team_number).padStart(2, "0")} · {row.team_name ? row.team_name + " — " : ""}{row.church}
                           </p>
                           {row.team_name && (
-                            <p className="text-sm text-[var(--text-muted)] truncate">{row.team_name}</p>
+                            <p className="text-sm font-semibold text-[var(--accent)] truncate">
+                              {row.team_name} · {row.church}
+                            </p>
                           )}
                         </div>
                       </div>

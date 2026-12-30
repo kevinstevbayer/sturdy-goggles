@@ -12,6 +12,13 @@ import {
 } from "@/components/glass";
 import { QrScanner } from "@/components/qr/QrScanner";
 import { mapDbErrorToUserMessage } from "@/lib/errors/mapDbError";
+import {
+  computeNextTeamNumber,
+  isDuplicateChurchName,
+  MAX_MEMBER_NAME_LENGTH,
+  sanitizeMemberNameInput,
+  validateRosterMemberNames
+} from "@/lib/ops/teamValidation";
 import { computeCheckInStats, pickBalancedRoute, SPARE_QR_TOKENS } from "@/lib/ops/checkin";
 import { validateTeamRoster } from "@/lib/ops/roster";
 import { getSupabaseClient } from "@/lib/supabase/client";
@@ -84,9 +91,19 @@ export function HubCheckInModal({
   }
 
   async function handleQuickAddWalkIn() {
-    if (!walkInChurch.trim()) return;
-    const nextNum = teams.reduce((m, t) => Math.max(m, t.number), 0) + 1;
-    const balancedRoute = pickBalancedRoute(teams);
+    const cleanChurch = walkInChurch.trim().replace(/\s+/g, " ");
+    if (!cleanChurch) return;
+    if (isDuplicateChurchName(cleanChurch, teams)) {
+      setFeedback("Church name already exists.");
+      return;
+    }
+    const memberCheck = validateRosterMemberNames(walkInMembers.map((name) => ({ name })));
+    if (!memberCheck.valid) {
+      setFeedback(memberCheck.error ?? "Member names must contain alphabets only.");
+      return;
+    }
+    const nextNum = computeNextTeamNumber(teams);
+    const balancedRoute = pickBalancedRoute(visibleTeams);
     const supabase = getSupabaseClient(session);
     const token = "WALK" + String(nextNum).padStart(4, "0");
     const roster = walkInMembers.map((name, idx) => ({
@@ -253,10 +270,11 @@ export function HubCheckInModal({
                 onChange={(e) =>
                   setWalkInMembers((prev) => {
                     const next: [string, string, string] = [...prev];
-                    next[idx] = e.target.value;
+                    next[idx] = sanitizeMemberNameInput(e.target.value);
                     return next;
                   })
                 }
+                maxLength={MAX_MEMBER_NAME_LENGTH}
                 placeholder={"Member " + (idx + 1) + " name"}
               />
             ))}

@@ -79,6 +79,7 @@ import { getAllowedTeamTransitions, getTeamLifecycleStage } from "@/lib/ops/team
 import { Skeleton } from "@/components/glass";
 import { mapDbErrorToUserMessage } from "@/lib/errors/mapDbError";
 import { partitionTeamsByDeleted } from "@/lib/ops/softDelete";
+import { computeNextTeamNumber, formatTwoDigitTeamNumber } from "@/lib/ops/teamValidation";
 import { formatResetDuration } from "@/lib/format/duration";
 import { BottomNav, EclipseToggle, SilkBackground, SunlightToggle, type BottomNavItem } from "@/components/glass";
 import { computePhase2Leaderboard } from "@/lib/scoring/phase2Rules";
@@ -176,6 +177,9 @@ export function HubApp() {
     return () => window.clearTimeout(tId);
   }, []);
   const [holdPending, setHoldPending] = useState(false);
+  const [confirmHardDeleteTeamId, setConfirmHardDeleteTeamId] = useState<string | null>(null);
+  const [confirmDeleteAttemptId, setConfirmDeleteAttemptId] = useState<string | null>(null);
+  const [confirmClearAudit, setConfirmClearAudit] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const primaryNavIds = ["leaderboard", "dispatch", "teams", "stations"];
   const mobileActiveNavId = primaryNavIds.includes(tab) ? tab : "more";
@@ -1157,7 +1161,7 @@ export function HubApp() {
             <HubTeamsToolbar
               teamCount={teams.length}
               nextTeamNumber={teams.reduce((m, tm) => Math.max(m, tm.number), 0) + 1}
-              onAddTeam={async ({ number, church, members }) => {
+              onAddTeam={async ({ number, church, teamName, members }) => {
                 const supabase = getSupabaseClient(session);
                 const joinedNames = members
                   .map((m) => m.name.trim())
@@ -1166,7 +1170,7 @@ export function HubApp() {
                 const basePayload = {
                   number,
                   church,
-                  team_name: joinedNames || null,
+                  team_name: teamName || null,
                   token: Math.random().toString(36).slice(2, 10).toUpperCase(),
                   route: (number - 1) % 5,
                   quest_track_id: ((number - 1) % 20) + 1,
@@ -1239,24 +1243,55 @@ export function HubApp() {
                             </p>
                           )}
                         </div>
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            const supabase = getSupabaseClient(session);
-                            const { error } = await supabase.rpc("hub_restore_team", {
-                              p_team_id: tm.id,
-                              p_reason: "hub_restore_archived_team"
-                            });
-                            if (error) {
-                              console.error(mapDbErrorToUserMessage(error));
-                            } else {
-                              await loadAll(session);
-                            }
-                          }}
-                          className="min-h-[36px] px-3 rounded-full border border-[var(--accent)] text-[var(--accent)] font-bold shrink-0"
-                        >
-                          Restore
-                        </button>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const supabase = getSupabaseClient(session);
+                              const { error } = await supabase.rpc("hub_restore_team", {
+                                p_team_id: tm.id,
+                                p_reason: "hub_restore_archived_team"
+                              });
+                              if (error) {
+                                console.error(mapDbErrorToUserMessage(error));
+                              } else {
+                                await loadAll(session);
+                              }
+                            }}
+                            className="min-h-[36px] px-3 rounded-full border border-[var(--accent)] text-[var(--accent)] font-bold"
+                          >
+                            Restore
+                          </button>
+                          {confirmHardDeleteTeamId === tm.id ? (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const supabase = getSupabaseClient(session);
+                                const { error } = await supabase.rpc("hub_hard_delete_archived_team", {
+                                  p_team_id: tm.id,
+                                  p_reason: "hub_permanent_delete_archived"
+                                });
+                                setConfirmHardDeleteTeamId(null);
+                                if (error) {
+                                  console.error(mapDbErrorToUserMessage(error));
+                                } else {
+                                  await loadAll(session);
+                                }
+                              }}
+                              className="min-h-[36px] px-3 rounded-full bg-[var(--danger)] text-white font-bold"
+                            >
+                              Confirm Delete
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmHardDeleteTeamId(tm.id)}
+                              className="min-h-[36px] px-3 rounded-full border border-[var(--danger)]/60 text-[var(--danger)] font-bold"
+                            >
+                              Delete Forever
+                            </button>
+                          )}
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -1339,7 +1374,7 @@ export function HubApp() {
               </div>
             ) : teams.length === 0 ? null : (
               <div className="glass-card divide-y divide-[var(--rim-subtle)]">
-                {teams.map((tm) => (
+                {partitionTeamsByDeleted(teams).visibleTeams.map((tm) => (
                   <div key={tm.id} className="p-3 flex flex-wrap items-center justify-between gap-3 text-sm">
                     <div>
                       <span className="font-semibold tabular-nums">#{tm.number}</span>{" "}
@@ -1568,7 +1603,42 @@ export function HubApp() {
             )}
 
             <div className="space-y-2">
-              <h2 className="text-sm font-semibold text-[var(--text-muted)]">Audit trail</h2>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold text-[var(--text-muted)]">Audit trail</h2>
+                {auditLog.length > 0 && (
+                  confirmClearAudit ? (
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setConfirmClearAudit(false)}
+                        className="min-h-[32px] px-3 rounded-full border border-[var(--rim-subtle)] text-xs font-semibold"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const supabase = getSupabaseClient(session);
+                          await supabase.rpc("hub_clear_audit_log");
+                          setConfirmClearAudit(false);
+                          await loadAll(session);
+                        }}
+                        className="min-h-[32px] px-3 rounded-full bg-[var(--danger)] text-white text-xs font-bold"
+                      >
+                        Confirm Clear All
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmClearAudit(true)}
+                      className="min-h-[32px] px-3 rounded-full border border-[var(--danger)]/50 text-[var(--danger)] text-xs font-semibold"
+                    >
+                      Clear log
+                    </button>
+                  )
+                )}
+              </div>
               {auditLog.length === 0 ? (
                 <p className="text-sm text-[var(--text-muted)]">{t("hub.empty_audit")}</p>
               ) : (

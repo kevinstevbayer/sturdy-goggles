@@ -18,14 +18,25 @@ import {
   Select
 } from "@/components/glass";
 import { mapDbErrorToUserMessage } from "@/lib/errors/mapDbError";
-import type { TeamRosterMember } from "@/lib/types/domain";
+import {
+  formatTwoDigitTeamNumber,
+  isDuplicateChurchName,
+  MAX_MEMBER_NAME_LENGTH,
+  sanitizeMemberNameInput,
+  sanitizeTwoDigitTeamInput,
+  validateRosterMemberNames,
+  validateTwoDigitTeamNumber
+} from "@/lib/ops/teamValidation";
+import type { TeamRosterMember, TeamRow } from "@/lib/types/domain";
 
 interface HubTeamsToolbarProps {
   teamCount: number;
   nextTeamNumber: number;
+  existingTeams?: Pick<TeamRow, "id" | "number" | "church" | "deleted_at">[];
   onAddTeam: (params: {
     number: number;
     church: string;
+    teamName: string;
     members: TeamRosterMember[];
   }) => Promise<void>;
   onScanLaunch: () => void;
@@ -44,6 +55,7 @@ const DEFAULT_MEMBERS: TeamRosterMember[] = [
 export function HubTeamsToolbar({
   teamCount,
   nextTeamNumber,
+  existingTeams = [],
   onAddTeam,
   onScanLaunch,
   onScanFinish,
@@ -52,15 +64,17 @@ export function HubTeamsToolbar({
   onPrintCards
 }: HubTeamsToolbarProps) {
   const [addOpen, setAddOpen] = useState(false);
-  const [teamNum, setTeamNum] = useState(String(nextTeamNumber));
+  const [teamNum, setTeamNum] = useState(formatTwoDigitTeamNumber(nextTeamNumber));
   const [church, setChurch] = useState("");
+  const [teamName, setTeamName] = useState("");
   const [members, setMembers] = useState<TeamRosterMember[]>(DEFAULT_MEMBERS);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
   function openAddSheet() {
-    setTeamNum(String(nextTeamNumber));
+    setTeamNum(formatTwoDigitTeamNumber(nextTeamNumber));
     setChurch("");
+    setTeamName("");
     setMembers(DEFAULT_MEMBERS.map((m) => ({ ...m })));
     setErr(null);
     setAddOpen(true);
@@ -74,30 +88,52 @@ export function HubTeamsToolbar({
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    const num = Number.parseInt(teamNum, 10);
-    if (!Number.isFinite(num) || num <= 0) {
-      setErr("Enter a valid positive team number.");
+
+    // Req 3: Strictly 2 digits (01–99), no letters or special characters
+    const numCheck = validateTwoDigitTeamNumber(teamNum, existingTeams);
+    if (!numCheck.valid || numCheck.value === null) {
+      setErr(numCheck.error ?? "Team number must contain exactly 2 digits (01–99).");
       return;
     }
-    if (!church.trim()) {
+
+    // Req 2: Church name required & unique (case + extra-space insensitive)
+    const cleanChurch = church.trim().replace(/\s+/g, " ");
+    if (!cleanChurch) {
       setErr("Church name is required.");
       return;
     }
+    if (isDuplicateChurchName(cleanChurch, existingTeams)) {
+      setErr("Church name already exists.");
+      return;
+    }
+
+    // Req 4: Member names alphabets only, max 50 chars
+    const rosterCheck = validateRosterMemberNames(members);
+    if (!rosterCheck.valid) {
+      setErr(rosterCheck.error ?? "Member names must contain alphabets only.");
+      return;
+    }
+
     setBusy(true);
     setErr(null);
     try {
       await onAddTeam({
-        number: num,
-        church: church.trim(),
-        members: members.map((m) => ({ name: m.name.trim(), gender: m.gender }))
+        number: numCheck.value,
+        church: cleanChurch,
+        teamName: teamName.trim().replace(/\s+/g, " "),
+        members: members.map((m) => ({
+          name: m.name.trim().replace(/\s+/g, " "),
+          gender: m.gender
+        }))
       });
       setAddOpen(false);
-    } catch (e) {
-      const msg =
-        e && typeof e === "object" && "message" in e && typeof (e as { message?: unknown }).message === "string"
-          ? (e as { message: string }).message
-          : "Could not add team. Check if that team number already exists.";
-      setErr(msg);
+    } catch (submitErr) {
+      setErr(
+        mapDbErrorToUserMessage(
+          submitErr,
+          "Could not add team. Please check the team number and church name."
+        )
+      );
     } finally {
       setBusy(false);
     }
@@ -105,7 +141,6 @@ export function HubTeamsToolbar({
 
   return (
     <div className="space-y-4">
-      {/* Primary CTA + Equal Large Scan Launch / Scan Finish */}
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -123,7 +158,6 @@ export function HubTeamsToolbar({
           </GlassButton>
         </div>
 
-        {/* Two equal large scan buttons */}
         <div className="grid grid-cols-2 gap-3">
           <GlassButton
             variant="secondary"
@@ -145,7 +179,6 @@ export function HubTeamsToolbar({
           </GlassButton>
         </div>
 
-        {/* Secondary actions row */}
         <div className="flex flex-wrap items-center gap-2">
           <GlassButton
             variant="ghost"
@@ -174,7 +207,6 @@ export function HubTeamsToolbar({
         </div>
       </div>
 
-      {/* EmptyState sits directly under the actions with a primary CTA */}
       {teamCount === 0 && (
         <EmptyState
           icon={<Users className="w-6 h-6" />}
@@ -192,7 +224,6 @@ export function HubTeamsToolbar({
         />
       )}
 
-      {/* Add Team BottomSheet with 3 Member Names (replaces Team Name) */}
       <BottomSheet
         open={addOpen}
         onClose={() => setAddOpen(false)}
@@ -202,34 +233,56 @@ export function HubTeamsToolbar({
         <form onSubmit={handleSubmit} autoComplete="off" className="space-y-4">
           <GlassInput
             id="add-team-number"
-            label="Team Number"
-            type="number"
+            label="Team Number (2 digits, e.g. 01–99)"
+            type="text"
             inputMode="numeric"
-            min={1}
+            pattern="[0-9]{2}"
+            maxLength={2}
             value={teamNum}
-            onChange={(e) => setTeamNum(e.target.value)}
+            onChange={(e) => {
+              setTeamNum(sanitizeTwoDigitTeamInput(e.target.value));
+              if (err) setErr(null);
+            }}
+            placeholder="01"
+            autoComplete="off"
             required
           />
           <GlassInput
             id="add-team-church"
-            label="Church Name"
+            label="Church Name (must be unique)"
             value={church}
-            onChange={(e) => setChurch(e.target.value)}
+            onChange={(e) => {
+              setChurch(e.target.value);
+              if (err) setErr(null);
+            }}
             placeholder="e.g. Grace Fellowship"
             autoComplete="off"
             required
           />
+          <GlassInput
+            id="add-team-name"
+            label="Team Name (optional)"
+            maxLength={50}
+            value={teamName}
+            onChange={(e) => setTeamName(e.target.value.slice(0, 50))}
+            placeholder="e.g. Trailblazers"
+            autoComplete="off"
+          />
 
           <div className="space-y-2.5 pt-1">
             <p className="text-xs font-semibold text-[var(--text-muted)] px-1">
-              3 Team Members
+              3 Team Members (alphabets only, max {MAX_MEMBER_NAME_LENGTH} chars)
             </p>
             {members.map((member, idx) => (
               <div key={idx} className="grid grid-cols-[1fr_112px] gap-2 items-center">
                 <GlassInput
                   id={"add-team-member-" + idx}
                   value={member.name}
-                  onChange={(e) => updateMember(idx, { name: e.target.value })}
+                  maxLength={MAX_MEMBER_NAME_LENGTH}
+                  onChange={(e) => {
+                    updateMember(idx, { name: sanitizeMemberNameInput(e.target.value) });
+                    if (err) setErr(null);
+                  }}
                   placeholder={"Member " + (idx + 1) + " name"}
                   aria-label={"Member " + (idx + 1) + " name"}
                   autoComplete="off"

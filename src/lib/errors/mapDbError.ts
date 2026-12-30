@@ -23,6 +23,15 @@ export function mapDbErrorToUserMessage(
   if (lower.includes("attempt_edits_attempt_id_fkey") || code === "23503") {
     return "This team has recorded history and cannot be permanently removed. Archive it instead.";
   }
+  if (lower.includes("idx_teams_unique_church_active") || lower.includes("church_name_exists")) {
+    return "Church name already exists.";
+  }
+  if (lower.includes("idx_teams_active_number") || lower.includes("teams_number_key") || lower.includes("team_number_in_use")) {
+    return "That team number already exists. Please choose a different 2-digit number.";
+  }
+  if (lower.includes("team_not_archived")) {
+    return "Archive this team first before permanently deleting it.";
+  }
   if (code === "23505" || lower.includes("duplicate key") || lower.includes("unique")) {
     return "That team number or record already exists. Please choose a different value.";
   }
