@@ -173,6 +173,8 @@ export interface DeviceHeartbeatRow {
   battery_pct: number | null;
   charging: boolean | null;
   wake_lock_active?: boolean | null;
+  camera_permission?: "granted" | "prompt" | "denied" | "unsupported" | "unknown" | null;
+  last_sync_at?: string | null;
 }
 
 export interface BroadcastRow {

@@ -11,6 +11,7 @@ interface QrScannerProps {
 }
 
 export function QrScanner({ onScan, onClose, compact = false }: QrScannerProps) {
+  const [manualCode, setManualCode] = useState("");
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const firedRef = useRef(false);
@@ -85,6 +86,34 @@ export function QrScanner({ onScan, onClose, compact = false }: QrScannerProps) 
           <div className="pointer-events-none absolute inset-6 border-2 border-white/70 rounded-[24px]" />
         </div>
       )}
+    
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          const cleaned = manualCode.trim();
+          if (!cleaned) return;
+          onScan(cleaned);
+          setManualCode("");
+        }}
+        className="mt-2 flex items-center gap-2 p-2 rounded-2xl border border-[var(--rim-subtle)] bg-[var(--surface-strong)]"
+      >
+        <input
+          type="text"
+          value={manualCode}
+          onChange={(e) => setManualCode(e.target.value)}
+          placeholder="Or type team # / QR code manually"
+          aria-label="Manual code entry"
+          autoComplete="off"
+          className="flex-1 min-w-0 h-10 px-3 rounded-full border border-[var(--rim-subtle)] bg-[var(--surface)] text-sm text-[var(--text)]"
+        />
+        <button
+          type="submit"
+          disabled={!manualCode.trim()}
+          className="h-10 px-4 rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] text-xs font-bold disabled:opacity-40 shrink-0"
+        >
+          Enter
+        </button>
+      </form>
     </div>
   );
 }

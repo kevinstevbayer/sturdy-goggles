@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { AlertTriangle, Battery, CheckCircle2, Radio, RotateCcw, Send, Wifi, WifiOff } from "lucide-react";
+import { PreEventCheckPanel } from "@/components/hub/PreEventCheckPanel";
 import { filterActiveHeartbeats } from "@/lib/ops/deviceFilter";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import type {
@@ -114,6 +115,9 @@ export function HubDevicesTab({
         <h1 className="text-lg font-semibold">Devices &amp; Comms</h1>
         <span className="text-xs text-[var(--text-muted)] tabular-nums">Hub v{APP_VERSION}</span>
       </div>
+
+      {/* Phase 2: Pre-Event Device Check (All 8 Roles) */}
+      <PreEventCheckPanel heartbeats={heartbeats} nowMs={nowMs} />
 
       {/* Device Health Board */}
       <section className="space-y-3">

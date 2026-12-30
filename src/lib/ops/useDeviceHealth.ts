@@ -12,6 +12,24 @@ interface BatteryManagerLike {
   charging: boolean;
 }
 
+type CameraPermState = "granted" | "prompt" | "denied" | "unsupported" | "unknown";
+
+async function readCameraPermissionSafe(): Promise<CameraPermState> {
+  try {
+    if (typeof navigator === "undefined" || !navigator.mediaDevices) return "unsupported";
+    if (!navigator.permissions || typeof navigator.permissions.query !== "function") {
+      return "unknown";
+    }
+    const status = await navigator.permissions.query({ name: "camera" as PermissionName });
+    if (status.state === "granted" || status.state === "prompt" || status.state === "denied") {
+      return status.state;
+    }
+    return "unknown";
+  } catch {
+    return "unknown";
+  }
+}
+
 async function readBatterySafe(): Promise<{ pct: number | null; charging: boolean | null }> {
   try {
     const nav = navigator as unknown as { getBattery?: () => Promise<BatteryManagerLike> };
@@ -80,7 +98,13 @@ export function useDeviceHealth(params: {
           .where("status")
           .anyOf("queued", "failed", "syncing")
           .count();
-        const battery = await readBatterySafe();
+        const [battery, cameraPerm, lastSyncMeta] = await Promise.all([
+          readBatterySafe(),
+          readCameraPermissionSafe(),
+          offlineDb.meta.get("last_sync_at").catch(() => undefined)
+        ]);
+        const lastSyncAt =
+          typeof lastSyncMeta?.value === "string" ? lastSyncMeta.value : null;
         const supabase = getSupabaseClient(session);
 
         await supabase.rpc("heartbeat", {
@@ -90,7 +114,9 @@ export function useDeviceHealth(params: {
           p_clock_offset_ms: Math.round(clockOffsetMs),
           p_battery_pct: battery.pct,
           p_charging: battery.charging,
-          p_wake_lock_active: wakeLockActive
+          p_wake_lock_active: wakeLockActive,
+          p_camera_permission: cameraPerm,
+          p_last_sync_at: lastSyncAt
         });
 
         if (session.role !== "hub") {

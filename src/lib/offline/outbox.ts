@@ -255,5 +255,13 @@ export async function flushOutbox(session: RoleSession): Promise<{
     }
   }
 
+  if (synced > 0) {
+    try {
+      await offlineDb.meta.put({ key: "last_sync_at", value: new Date().toISOString() });
+    } catch {
+      // Non-fatal
+    }
+  }
+
   return { synced, failed, deadLettered, pendingCount: await countPending() };
 }
