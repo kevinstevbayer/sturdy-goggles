@@ -68,6 +68,10 @@ import { HubCheckInModal } from "@/components/hub/HubCheckInModal";
 import { HubTeamsToolbar } from "@/components/hub/HubTeamsToolbar";
 import { DispatchHoldControl } from "@/components/hub/DispatchHoldControl";
 import { HubMoreSheet, type HubMoreTabId } from "@/components/hub/HubMoreSheet";
+import { HubNeedsAttentionQueue } from "@/components/hub/HubNeedsAttentionQueue";
+import { ScoreExplainerPanel } from "@/components/hub/ScoreExplainerPanel";
+import { buildNeedsAttentionQueue } from "@/lib/ops/needsAttention";
+import { explainTeamScore } from "@/lib/scoring/explainer";
 import { resolveLeaderboardBadgeState } from "@/lib/constants/event";
 import { computeCleanResetStats } from "@/lib/reset/stats";
 import { formatAuditDateTime, groupConsecutiveAuditEntries } from "@/lib/ops/auditLog";
@@ -858,6 +862,61 @@ export function HubApp() {
               </button>
             </div>
           ))}
+        {(tab === "leaderboard" || tab === "dispatch") && (
+          <div className="px-4 lg:px-6 pt-3">
+            <HubNeedsAttentionQueue
+              items={buildNeedsAttentionQueue({
+                teams,
+                stations,
+                attempts,
+                resets,
+                heartbeats,
+                nowMs
+              })}
+              onSafeVoidRun={async (item) => {
+                if (!item.attemptId) return;
+                const supabase = getSupabaseClient(session);
+                const { data: liveRow } = await supabase
+                  .from("attempts")
+                  .select("id, state, voided, completed, time_ms, station_id")
+                  .eq("id", item.attemptId)
+                  .maybeSingle();
+                const decision = evaluateSafeVoidStuckRun({
+                  serverRow: liveRow as {
+                    id: string;
+                    state: "started" | "scored";
+                    voided: boolean;
+                    completed: boolean;
+                    time_ms: number;
+                  } | null,
+                  stationHeartbeats: heartbeats,
+                  stationId: item.stationId ?? 0
+                });
+                if (decision.action === "block_already_scored" || decision.action === "block_already_voided") {
+                  await loadAll(session);
+                  throw new Error(decision.message);
+                }
+                await supabase.rpc("hub_void_attempt", {
+                  p_attempt_id: item.attemptId,
+                  p_reason: "needs_attention_safe_void"
+                });
+                await loadAll(session);
+              }}
+              onCloseReset={async (item) => {
+                if (!item.resetId) return;
+                const supabase = getSupabaseClient(session);
+                await supabase.rpc("hub_close_long_reset", {
+                  p_reset_id: item.resetId,
+                  p_reason: "needs_attention_close_reset"
+                });
+                await loadAll(session);
+              }}
+              onInspectTeam={(teamId) => setDrawerTeamId(teamId)}
+              onOpenDevices={() => setTab("devices")}
+            />
+          </div>
+        )}
+
         {tab === "leaderboard" && (
           <div className="p-4 lg:p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">

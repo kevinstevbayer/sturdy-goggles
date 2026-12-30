@@ -22,6 +22,7 @@ import {
 } from "@/components/glass";
 import { buildLeaderboardCsv } from "@/lib/export/csv";
 import { evaluateFinalizeChecklist } from "@/lib/finalize/checklist";
+import { evaluatePracticeResetGate, PRACTICE_RESET_PHRASE } from "@/lib/ops/practiceReset";
 import { t } from "@/lib/i18n";
 import { mapDbErrorToUserMessage } from "@/lib/errors/mapDbError";
 import { parseAndDedupePanicImport } from "@/lib/offline/deadLetter";
@@ -89,6 +90,9 @@ export function HubExportTab({
   const [panicImportStatus, setPanicImportStatus] = useState<string | null>(null);
   const [confirmPurgeOpen, setConfirmPurgeOpen] = useState(false);
   const [confirmReopenOpen, setConfirmReopenOpen] = useState(false);
+  const [practiceBackupTaken, setPracticeBackupTaken] = useState(false);
+  const [practiceResetTyped, setPracticeResetTyped] = useState("");
+  const [practiceResetBusy, setPracticeResetBusy] = useState(false);
 
   async function loadSnapshotsAndQuarantine() {
     const supabase = getSupabaseClient(session);
@@ -514,6 +518,90 @@ export function HubExportTab({
           </div>
         </GlassCard>
       )}
+
+      {/* Phase 2: One-Action Practice Reset (Backup-First + Typed Confirmation) */}
+      <GlassCard padding="lg" className="space-y-3 border-[var(--warning)]/50">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-base font-extrabold text-[var(--text)]">
+              Practice Reset (Clear Rehearsal Data)
+            </h3>
+            <p className="text-xs text-[var(--text-muted)]">
+              Clears practice attempts, reset timers, and open incidents while keeping all teams and settings.
+            </p>
+          </div>
+          <StatusPill tone={practiceBackupTaken ? "success" : "warning"}>
+            {practiceBackupTaken ? "Backup Taken ✓" : "Step 1: Backup"}
+          </StatusPill>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <GlassButton
+            variant="secondary"
+            leftIcon={<FileJson className="w-4 h-4" />}
+            onClick={() => {
+              handleDownloadJsonBackup();
+              setPracticeBackupTaken(true);
+            }}
+          >
+            1. Download Safety Backup JSON
+          </GlassButton>
+        </div>
+
+        <div className="flex flex-col sm:flex-row gap-2.5">
+          <div className="flex-1">
+            <GlassInput
+              value={practiceResetTyped}
+              onChange={(e) => setPracticeResetTyped(e.target.value)}
+              placeholder={'2. Type "' + PRACTICE_RESET_PHRASE + '" to unlock'}
+              aria-label="Type RESET PRACTICE to confirm"
+            />
+          </div>
+          <GlassButton
+            variant="danger"
+            loading={practiceResetBusy}
+            disabled={
+              !evaluatePracticeResetGate({
+                backupTaken: practiceBackupTaken,
+                typedConfirmation: practiceResetTyped
+              }).canExecute
+            }
+            leftIcon={<Trash2 className="w-4 h-4" />}
+            onClick={async () => {
+              setPracticeResetBusy(true);
+              setStatusMsg(null);
+              setErrorMsg(null);
+              try {
+                const supabase = getSupabaseClient(session);
+                const { data, error } = await supabase.rpc("hub_practice_reset", {
+                  p_confirmation: practiceResetTyped.trim(),
+                  p_reason: "hub_practice_reset_with_backup"
+                });
+                if (error) {
+                  setErrorMsg(mapDbErrorToUserMessage(error, "Practice reset failed."));
+                  return;
+                }
+                const summary = (data ?? {}) as Record<string, number>;
+                setStatusMsg(
+                  "Practice reset complete: cleared " +
+                    (summary.deleted_practice_attempts ?? 0) +
+                    " attempt(s), " +
+                    (summary.cleared_station_resets ?? 0) +
+                    " reset(s), " +
+                    (summary.resolved_incidents ?? 0) +
+                    " incident(s)."
+                );
+                setPracticeResetTyped("");
+                await onRefresh();
+              } finally {
+                setPracticeResetBusy(false);
+              }
+            }}
+          >
+            Reset Practice Data
+          </GlassButton>
+        </div>
+      </GlassCard>
 
       {/* Practice Bulk Delete */}
       <GlassCard padding="lg" className="space-y-3">

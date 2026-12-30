@@ -40,6 +40,12 @@ export function mapDbErrorToUserMessage(
   if (lower.includes("team_not_launched_cannot_finish")) {
     return "This team has not launched yet and cannot be marked finished.";
   }
+  if (lower.includes("confirmation_phrase_required")) {
+    return 'Please type "RESET PRACTICE" exactly to confirm.';
+  }
+  if (lower.includes("team_has_active_attempts")) {
+    return "Cannot undo launch while this team has active station attempts. Void those attempts first.";
+  }
   if (lower.includes("completed_requires_time")) {
     return "Completed attempts must have a recorded time greater than 0 seconds.";
   }
