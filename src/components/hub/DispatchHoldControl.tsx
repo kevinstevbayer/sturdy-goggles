@@ -25,6 +25,7 @@ export function DispatchHoldControl({
   const [busy, setBusy] = useState(false);
 
   async function handleConfirm() {
+    if (busy) return;
     setBusy(true);
     try {
       await onToggleHold(!held, reason.trim() || "Hub global hold");

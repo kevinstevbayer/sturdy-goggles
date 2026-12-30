@@ -2,6 +2,7 @@
 import { evaluateSafeVoidStuckRun } from "@/lib/ops/safeVoid";
 
 import { formatResetDuration } from "@/lib/format/duration";
+import { computeCleanResetStats } from "@/lib/reset/stats";
 
 import { useState } from "react";
 import { t } from "@/lib/i18n";

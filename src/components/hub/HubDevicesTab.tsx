@@ -27,7 +27,7 @@ interface HubDevicesTabProps {
 
 const CANNED_MESSAGES = [
   "Hold next team until cleared",
-  "Switch Station 7 to next weight variant",
+  "Switch Station 6 (Finale) to next weight variant",
   "10 minutes to event cutoff",
   "All clear — resume normal dispatch"
 ];

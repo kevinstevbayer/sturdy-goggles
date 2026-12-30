@@ -37,6 +37,9 @@ export function mapDbErrorToUserMessage(
   if (lower.includes("reason_too_short") || lower.includes("reason_required")) {
     return "Please enter a brief reason (at least 5 characters).";
   }
+  if (lower.includes("team_not_launched_cannot_finish")) {
+    return "This team has not launched yet and cannot be marked finished.";
+  }
   if (lower.includes("completed_requires_time")) {
     return "Completed attempts must have a recorded time greater than 0 seconds.";
   }

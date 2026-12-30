@@ -69,6 +69,10 @@ import { HubTeamsToolbar } from "@/components/hub/HubTeamsToolbar";
 import { DispatchHoldControl } from "@/components/hub/DispatchHoldControl";
 import { HubMoreSheet, type HubMoreTabId } from "@/components/hub/HubMoreSheet";
 import { resolveLeaderboardBadgeState } from "@/lib/constants/event";
+import { computeCleanResetStats } from "@/lib/reset/stats";
+import { formatAuditDateTime, groupConsecutiveAuditEntries } from "@/lib/ops/auditLog";
+import { getAllowedTeamTransitions, getTeamLifecycleStage } from "@/lib/ops/teamLifecycle";
+import { Skeleton } from "@/components/glass";
 import { mapDbErrorToUserMessage } from "@/lib/errors/mapDbError";
 import { partitionTeamsByDeleted } from "@/lib/ops/softDelete";
 import { formatResetDuration } from "@/lib/format/duration";
@@ -156,6 +160,8 @@ export function HubApp() {
   const [cmdOpen, setCmdOpen] = useState(false);
   const [preflightOpen, setPreflightOpen] = useState(false);
   const [hasLockedSnapshot, setHasLockedSnapshot] = useState(false);
+  const [initialLoading, setInitialLoading] = useState(true);
+  const [holdPending, setHoldPending] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const primaryNavIds = ["leaderboard", "dispatch", "teams", "stations"];
   const mobileActiveNavId = primaryNavIds.includes(tab) ? tab : "more";
@@ -205,7 +211,7 @@ export function HubApp() {
   const [editBonus, setEditBonus] = useState<string>("null");
   const [editTimeMs, setEditTimeMs] = useState("");
 
-  // Settings form state (Station 7 variant labels, max_teams, walk_time_s)
+  // Settings form state (Station 6 (Finale) variant labels, max_teams, walk_time_s)
   const [newVariantLabel, setNewVariantLabel] = useState("");
   const [maxTeamsInput, setMaxTeamsInput] = useState("30");
   const [walkTimeInput, setWalkTimeInput] = useState("30");
@@ -736,7 +742,7 @@ export function HubApp() {
   if (!session) return null;
 
   return (
-    <div className="relative min-h-[100dvh] text-[var(--text)] flex flex-col lg:flex-row">
+    <div className="relative min-h-[100dvh] max-w-full overflow-x-hidden text-[var(--text)] flex flex-col lg:flex-row">
       <SilkBackground intensity="work" />
       {/* Desktop sidebar */}
       <aside className="hidden lg:flex lg:w-56 flex-col border-r border-[var(--rim-subtle)] bg-[var(--surface-strong)] p-3 gap-1 shrink-0">
@@ -1253,7 +1259,12 @@ export function HubApp() {
 
             
 
-            {teams.length === 0 ? null : (
+            {initialLoading ? (
+              <div className="space-y-2.5">
+                <Skeleton className="h-14 w-full rounded-2xl" />
+                <Skeleton className="h-14 w-full rounded-2xl" />
+              </div>
+            ) : teams.length === 0 ? null : (
               <div className="glass-card divide-y divide-[var(--rim-subtle)]">
                 {teams.map((tm) => (
                   <div key={tm.id} className="p-3 flex flex-wrap items-center justify-between gap-3 text-sm">
@@ -1597,10 +1608,10 @@ export function HubApp() {
                 </select>
               </div>
 
-              {/* Add new Station 7 variant label */}
+              {/* Add new Station 6 (Finale) variant label */}
               <form onSubmit={handleAddVariantLabel} className="pt-2 border-t border-[var(--rim-subtle)] space-y-2">
                 <span className="block text-xs font-semibold text-[var(--text-muted)]">
-                  Add Station 7 Variant Label
+                  Add Station 6 (Finale) Variant Label
                 </span>
                 <div className="flex gap-2">
                   <input

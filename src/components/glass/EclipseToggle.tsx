@@ -201,7 +201,8 @@ export function EclipseToggle({ scale = 0.35, className = "" }: EclipseTogglePro
         width: outerWidth + "px",
         height: outerHeight + "px",
         minHeight: "48px",
-        minWidth: "48px"
+        minWidth: "48px",
+        overflow: "hidden"
       }}
     >
       {/* Scaled 278 x 160 stage: track (234x87) centered at x=22..256, y=36.5..123.5 */}
