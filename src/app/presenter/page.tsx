@@ -35,6 +35,8 @@ import { computeRankDelta, MOTION_TOKENS, useReducedMotion } from "@/lib/motion"
 import { computeOpsBoard } from "@/lib/ops";
 import type { ResetLogInput } from "@/lib/reset";
 import { computeScoring, type StationScoringConfig } from "@/lib/scoring";
+import { resolveLeaderboardBadgeState } from "@/lib/constants/event";
+import { partitionTeamsByDeleted } from "@/lib/ops/softDelete";
 import { computePhase2Leaderboard } from "@/lib/scoring/phase2Rules";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import type {
@@ -58,6 +60,7 @@ export default function PresenterPage() {
   const [activeStationIds, setActiveStationIds] = useState<Set<number>>(new Set());
   const [stationAdminStates, setStationAdminStates] = useState<StationAdminStateRow[]>([]);
   const [settings, setSettings] = useState<EventSettingsRow | null>(null);
+  const [hasLockedSnapshot, setHasLockedSnapshot] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [podiumMode, setPodiumMode] = useState(false);
   // 0 = hidden, 1 = 3rd revealed, 2 = 2nd revealed, 3 = 1st (Champion) revealed
@@ -97,6 +100,13 @@ export default function PresenterPage() {
       if (sessRes.data) setActiveStationIds(new Set(sessRes.data.map((r) => Number(r.station_id))));
       if (setRes.data) setSettings(setRes.data as EventSettingsRow);
       if (admRes.data) setStationAdminStates(admRes.data as StationAdminStateRow[]);
+      const { data: snapLock } = await supabase
+        .from("final_snapshots")
+        .select("locked")
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      setHasLockedSnapshot(Boolean((snapLock as { locked?: boolean } | null)?.locked));
       setLoading(false);
     }
 
@@ -139,13 +149,14 @@ export default function PresenterPage() {
       bonus_on_dnf: st.bonus_on_dnf ?? true,
       has_bonus: (Array.isArray(st.bonus_pool) && st.bonus_pool.length > 0) || st.bonus !== null
     }));
-    const base = computeScoring(teams, cfgs, attempts, {
+    const { visibleTeams } = partitionTeamsByDeleted(teams);
+    const base = computeScoring(visibleTeams, cfgs, attempts, {
       n_mode: settings?.scoring_n_mode ?? "provisional",
       variant_ranking_mode: settings?.variant_ranking_mode ?? "across"
     });
     return computePhase2Leaderboard({
       baseScoring: base,
-      teams,
+      teams: visibleTeams,
       attempts,
       frozenN: settings?.frozen_n ?? null
     });
@@ -206,7 +217,18 @@ export default function PresenterPage() {
               )
             }
           >
-            {scoring.provisional ? "PROVISIONAL STANDINGS" : "OFFICIAL FINAL RESULTS"}
+            {(() => {
+              const badge = resolveLeaderboardBadgeState({
+                hasLockedSnapshot,
+                scoredAttemptCount: attempts.filter((a) => a.state === "scored" && !a.practice && !a.voided).length,
+                scoringNMode: settings?.scoring_n_mode
+              });
+              return badge.state === "finalized"
+                ? "OFFICIAL FINAL RESULTS"
+                : badge.state === "not_started"
+                  ? "AWAITING FIRST SCORE"
+                  : "PROVISIONAL STANDINGS";
+            })()}
           </StatusPill>
         </div>
 

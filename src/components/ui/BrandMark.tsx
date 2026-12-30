@@ -1,5 +1,7 @@
 "use client";
 
+import { normalizeEventName } from "@/lib/constants/event";
+
 interface BrandMarkProps {
   eventName?: string | null;
   size?: "sm" | "md" | "lg";
@@ -17,7 +19,7 @@ export function BrandMark({
   centered = false,
   className = ""
 }: BrandMarkProps) {
-  const fullTitle = eventName?.trim() || "Metanoia — Be transformed";
+  const fullTitle = normalizeEventName(eventName);
   const iconBox =
     size === "lg" ? "w-11 h-11" : size === "sm" ? "w-8 h-8" : "w-9 h-9";
   const textCls =

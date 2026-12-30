@@ -23,6 +23,7 @@ import {
 import { buildLeaderboardCsv } from "@/lib/export/csv";
 import { evaluateFinalizeChecklist } from "@/lib/finalize/checklist";
 import { t } from "@/lib/i18n";
+import { mapDbErrorToUserMessage } from "@/lib/errors/mapDbError";
 import { parseAndDedupePanicImport } from "@/lib/offline/deadLetter";
 import type { ScoringResult } from "@/lib/scoring";
 import { getSupabaseClient } from "@/lib/supabase/client";
@@ -182,7 +183,7 @@ export function HubExportTab({
       .from("attempts")
       .upsert(panicPreview.newAttempts, { onConflict: "id", ignoreDuplicates: true });
     if (error) {
-      setPanicImportStatus("Import failed: " + error.message);
+      setPanicImportStatus(mapDbErrorToUserMessage(error, "Could not import attempts."));
       return;
     }
     setPanicImportStatus(

@@ -68,6 +68,9 @@ import { HubCheckInModal } from "@/components/hub/HubCheckInModal";
 import { HubTeamsToolbar } from "@/components/hub/HubTeamsToolbar";
 import { DispatchHoldControl } from "@/components/hub/DispatchHoldControl";
 import { HubMoreSheet, type HubMoreTabId } from "@/components/hub/HubMoreSheet";
+import { resolveLeaderboardBadgeState } from "@/lib/constants/event";
+import { mapDbErrorToUserMessage } from "@/lib/errors/mapDbError";
+import { partitionTeamsByDeleted } from "@/lib/ops/softDelete";
 import { formatResetDuration } from "@/lib/format/duration";
 import { BottomNav, EclipseToggle, SilkBackground, SunlightToggle, type BottomNavItem } from "@/components/glass";
 import { computePhase2Leaderboard } from "@/lib/scoring/phase2Rules";
@@ -152,6 +155,7 @@ export function HubApp() {
   const [cutoffInput, setCutoffInput] = useState("");
   const [cmdOpen, setCmdOpen] = useState(false);
   const [preflightOpen, setPreflightOpen] = useState(false);
+  const [hasLockedSnapshot, setHasLockedSnapshot] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const primaryNavIds = ["leaderboard", "dispatch", "teams", "stations"];
   const mobileActiveNavId = primaryNavIds.includes(tab) ? tab : "more";
@@ -623,10 +627,10 @@ export function HubApp() {
     if (!session || !deleteTarget || !deleteReason.trim()) return;
     setDeleteError(null);
     const supabase = getSupabaseClient(session);
-    const { error } = await supabase.rpc("hub_delete_team", {
-      p_team_id: deleteTarget.id,
-      p_reason: deleteReason.trim()
-    });
+    const { error } = await supabase.rpc("hub_soft_delete_team", { p_team_id: deleteTarget.id, p_reason: (deleteReason.trim()
+     && String(deleteReason.trim()
+    ).trim().length >= 5 ? String(deleteReason.trim()
+    ).trim() : "hub_archive_team") });
     if (error) {
       setDeleteError(error.message);
       return;
@@ -1130,6 +1134,56 @@ export function HubApp() {
               onPrintClues={() => router.push("/hub/print-clues")}
               onPrintCards={() => router.push("/hub/print-cards")}
             />
+            {(() => {
+              const { archivedTeams } = partitionTeamsByDeleted(teams);
+              if (archivedTeams.length === 0) return null;
+              return (
+                <div className="glass-card p-4 space-y-2.5 border-[var(--warning)]/40">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-xs font-extrabold uppercase tracking-wider text-[var(--warning)]">
+                      Archived / Removed Teams ({archivedTeams.length})
+                    </h3>
+                    <span className="text-[11px] text-[var(--text-muted)]">
+                      Edit history preserved
+                    </span>
+                  </div>
+                  <div className="divide-y divide-[var(--rim-subtle)] text-xs">
+                    {archivedTeams.map((tm) => (
+                      <div key={tm.id} className="py-2 flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="font-bold text-[var(--text)]">
+                            Team #{tm.number} · {tm.church}
+                          </p>
+                          {tm.deleted_reason && (
+                            <p className="text-[11px] text-[var(--text-muted)] truncate">
+                              Reason: {tm.deleted_reason}
+                            </p>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const supabase = getSupabaseClient(session);
+                            const { error } = await supabase.rpc("hub_restore_team", {
+                              p_team_id: tm.id,
+                              p_reason: "hub_restore_archived_team"
+                            });
+                            if (error) {
+                              console.error(mapDbErrorToUserMessage(error));
+                            } else {
+                              await loadAll(session);
+                            }
+                          }}
+                          className="min-h-[36px] px-3 rounded-full border border-[var(--accent)] text-[var(--accent)] font-bold shrink-0"
+                        >
+                          Restore
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
             
 
             {hubScanMode && (

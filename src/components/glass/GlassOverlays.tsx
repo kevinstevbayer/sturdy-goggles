@@ -1,14 +1,19 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
 import { AlertTriangle, CheckCircle2, Info, X } from "lucide-react";
 import { MOTION_TOKENS, useReducedMotion } from "@/lib/motion";
 import { GlassButton } from "./GlassPrimitives";
 
 /* -----------------------------------------------------------------------------
- * 10. BottomSheet — Solid-backed glass sheet (zero text bleed-through),
- *     scrim, swipe-down-to-close, focus trap, Escape to close, 32px radius.
+ * 10. BottomSheet (B1-4 Fixed):
+ *     - Portaled directly to document.body so transformed/animated ancestors
+ *       never clip the top of the dialog or restrict the backdrop scrim.
+ *     - Flex column layout with max-h-[90dvh], sticky non-clipping header, and
+ *       internally scrollable body.
+ *     - Uses onCloseRef so parent re-renders on keystrokes never steal focus.
  * -------------------------------------------------------------------------- */
 export interface BottomSheetProps {
   open: boolean;
@@ -28,10 +33,15 @@ export function BottomSheet({
   maxWidthClass = "max-w-lg"
 }: BottomSheetProps) {
   const reducedMotion = useReducedMotion();
+  const [portalReady, setPortalReady] = useState(false);
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const startYRef = useRef<number | null>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+
+  useEffect(() => {
+    setPortalReady(true);
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -43,7 +53,7 @@ export function BottomSheet({
       const activeInside = sheetRef.current?.contains(document.activeElement);
       if (activeInside) return;
       const firstInput = sheetRef.current?.querySelector<HTMLElement>(
-        'input:not(:disabled), select:not(:disabled), textarea:not(:disabled)'
+        "input:not(:disabled), select:not(:disabled), textarea:not(:disabled)"
       );
       const fallback = sheetRef.current?.querySelector<HTMLElement>(
         'button:not([aria-label="Close"]):not(:disabled), [href], [tabindex]:not([tabindex="-1"])'
@@ -85,32 +95,34 @@ export function BottomSheet({
     };
   }, [open]);
 
-  return (
+  if (!portalReady || typeof document === "undefined") return null;
+
+  return createPortal(
     <AnimatePresence>
       {open && (
         <div
           role="dialog"
           aria-modal="true"
-          aria-label={title ?? "Sheet"}
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4"
+          aria-label={title ?? "Dialog"}
+          className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center sm:p-4"
         >
-          {/* Opaque-enough Scrim */}
+          {/* Full-viewport Scrim (always covers 100vw x 100dvh) */}
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: reducedMotion ? 0.1 : 0.18 }}
-            onClick={onClose}
+            onClick={() => onCloseRef.current()}
             className="fixed inset-0"
             style={{ backgroundColor: "var(--scrim)" }}
           />
 
-          {/* Solid-backed Sheet (never ghosts page text) */}
+          {/* Solid-backed Sheet with non-clipping header & internal scroll body */}
           <motion.div
             ref={sheetRef}
-            initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 40 }}
+            initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 36 }}
             animate={reducedMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
-            exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 36 }}
+            exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 32 }}
             transition={reducedMotion ? { duration: 0.12 } : MOTION_TOKENS.springSheet}
             onTouchStart={(e) => {
               startYRef.current = e.touches[0]?.clientY ?? null;
@@ -119,45 +131,59 @@ export function BottomSheet({
               const startY = startYRef.current;
               const endY = e.changedTouches[0]?.clientY ?? null;
               startYRef.current = null;
-              if (startY !== null && endY !== null && endY - startY > 75) {
-                onClose();
+              if (startY !== null && endY !== null && endY - startY > 85) {
+                onCloseRef.current();
               }
             }}
             className={
-              "relative z-10 w-full glass-sheet sm:rounded-[32px] p-5 pb-7 safe-pb max-h-[88dvh] overflow-y-auto " +
+              "relative z-10 w-full glass-sheet sm:rounded-[32px] max-h-[90dvh] flex flex-col overflow-hidden " +
               maxWidthClass
             }
           >
-            {/* Swipe handle */}
-            <div className="w-10 h-1.5 rounded-full bg-[var(--rim-subtle)] mx-auto mb-4 sm:hidden" aria-hidden="true" />
-
-            {(title || subtitle) && (
-              <div className="flex items-start justify-between gap-3 pb-4 mb-4 border-b border-[var(--rim-subtle)]">
-                <div className="min-w-0">
-                  {title && <h2 className="text-lg font-extrabold text-[var(--text)]">{title}</h2>}
-                  {subtitle && <p className="text-xs text-[var(--text-muted)] mt-0.5">{subtitle}</p>}
+            {/* Sticky Non-Clipping Header */}
+            <div className="shrink-0 px-5 pt-4 pb-3 border-b border-[var(--rim-subtle)]">
+              <div
+                className="w-10 h-1.5 rounded-full bg-[var(--rim-subtle)] mx-auto mb-3 sm:hidden"
+                aria-hidden="true"
+              />
+              {(title || subtitle) && (
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    {title && (
+                      <h2 className="text-lg font-extrabold text-[var(--text)] leading-snug">
+                        {title}
+                      </h2>
+                    )}
+                    {subtitle && (
+                      <p className="text-xs text-[var(--text-muted)] mt-0.5">{subtitle}</p>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onCloseRef.current()}
+                    aria-label="Close"
+                    className="w-11 h-11 -mt-1.5 -mr-1.5 rounded-full flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface)] shrink-0"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={onClose}
-                  aria-label="Close"
-                  className="w-12 h-12 -mt-2 -mr-2 rounded-full flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface)]"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-            )}
+              )}
+            </div>
 
-            {children}
+            {/* Internally Scrollable Body */}
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 py-4 pb-7 safe-pb">
+              {children}
+            </div>
           </motion.div>
         </div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body
   );
 }
 
 /* -----------------------------------------------------------------------------
- * 11. BottomNav — Route/active-derived spring pill (zero lag!) + real blur
+ * 11. BottomNav — Route/active-derived spring pill + real blur
  * -------------------------------------------------------------------------- */
 export interface BottomNavItem {
   id: string;
@@ -194,7 +220,9 @@ export function BottomNav({ items, activeId, onSelect, className = "" }: BottomN
               onClick={() => onSelect(item.id)}
               className={
                 "relative flex-1 min-h-[48px] px-2 py-1.5 rounded-full flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold transition-colors " +
-                (isActive ? "text-[var(--btn-primary-text)]" : "text-[var(--text-muted)] hover:text-[var(--text)]")
+                (isActive
+                  ? "text-[var(--btn-primary-text)]"
+                  : "text-[var(--text-muted)] hover:text-[var(--text)]")
               }
             >
               {isActive && (
@@ -223,7 +251,7 @@ export function BottomNav({ items, activeId, onSelect, className = "" }: BottomN
 }
 
 /* -----------------------------------------------------------------------------
- * 12. Toast — Non-blocking pill notification
+ * 12. Toast — Non-blocking pill notification (portaled to body)
  * -------------------------------------------------------------------------- */
 export interface ToastProps {
   open: boolean;
@@ -234,6 +262,14 @@ export interface ToastProps {
 
 export function Toast({ open, tone = "info", message, onDismiss }: ToastProps) {
   const reducedMotion = useReducedMotion();
+  const [portalReady, setPortalReady] = useState(false);
+
+  useEffect(() => {
+    setPortalReady(true);
+  }, []);
+
+  if (!portalReady || typeof document === "undefined") return null;
+
   const icon =
     tone === "success" ? (
       <CheckCircle2 className="w-4 h-4 text-[var(--success)] shrink-0" />
@@ -248,7 +284,7 @@ export function Toast({ open, tone = "info", message, onDismiss }: ToastProps) {
       <Info className="w-4 h-4 text-[var(--accent)] shrink-0" />
     );
 
-  return (
+  return createPortal(
     <AnimatePresence>
       {open && (
         <motion.div
@@ -258,7 +294,7 @@ export function Toast({ open, tone = "info", message, onDismiss }: ToastProps) {
           animate={reducedMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
           exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 12 }}
           transition={{ duration: 0.18 }}
-          className="fixed bottom-24 inset-x-4 z-50 flex justify-center pointer-events-none"
+          className="fixed bottom-24 inset-x-4 z-[110] flex justify-center pointer-events-none"
         >
           <div className="pointer-events-auto glass-nav rounded-full px-4 py-3 flex items-center gap-2.5 max-w-md text-sm font-semibold text-[var(--text)]">
             {icon}
@@ -276,7 +312,8 @@ export function Toast({ open, tone = "info", message, onDismiss }: ToastProps) {
           </div>
         </motion.div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body
   );
 }
 
@@ -311,7 +348,9 @@ export function ConfirmDialog({
   return (
     <BottomSheet open={open} onClose={onCancel} title={title} maxWidthClass="max-w-md">
       <div className="space-y-4">
-        {description && <p className="text-sm text-[var(--text-muted)] leading-relaxed">{description}</p>}
+        {description && (
+          <p className="text-sm text-[var(--text-muted)] leading-relaxed">{description}</p>
+        )}
         {children}
         <div className="flex items-center justify-end gap-2.5 pt-2">
           <GlassButton variant="secondary" onClick={onCancel} disabled={loading}>

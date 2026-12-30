@@ -97,6 +97,8 @@ export interface TeamRow extends TeamPublic {
   duel_won: boolean;
   roster?: TeamRosterMember[] | null;
   roster_locked_at?: string | null;
+  deleted_at?: string | null;
+  deleted_reason?: string | null;
   created_at: string;
 }
 

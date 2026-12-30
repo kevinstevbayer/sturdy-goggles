@@ -11,6 +11,7 @@ import {
   StatusPill
 } from "@/components/glass";
 import { QrScanner } from "@/components/qr/QrScanner";
+import { mapDbErrorToUserMessage } from "@/lib/errors/mapDbError";
 import { computeCheckInStats, pickBalancedRoute, SPARE_QR_TOKENS } from "@/lib/ops/checkin";
 import { validateTeamRoster } from "@/lib/ops/roster";
 import { getSupabaseClient } from "@/lib/supabase/client";
@@ -40,7 +41,8 @@ export function HubCheckInModal({
   const [spareTeamId, setSpareTeamId] = useState("");
   const [spareToken, setSpareToken] = useState<string>(SPARE_QR_TOKENS[0]);
 
-  const stats = useMemo(() => computeCheckInStats(teams), [teams]);
+  const visibleTeams = useMemo(() => teams.filter((tm) => !tm.deleted_at), [teams]);
+  const stats = useMemo(() => computeCheckInStats(visibleTeams), [visibleTeams]);
 
   function resolveTeamByQuery(raw: string) {
     const cleaned = raw.trim().toUpperCase();
@@ -112,7 +114,7 @@ export function HubCheckInModal({
       walkErr = retry.error;
     }
     if (walkErr) {
-      setFeedback("Could not add walk-in: " + walkErr.message);
+      setFeedback(mapDbErrorToUserMessage(walkErr, "Could not add walk-in team."));
       return;
     }
     setFeedback(
