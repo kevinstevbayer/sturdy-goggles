@@ -8,8 +8,65 @@ export function nextBackoffMs(retryCount: number): number {
   return Math.round(base);
 }
 
-export function isNonRetriableError(err: { code?: string | null; message?: string | null; status?: number | null }): boolean {
+export function isNonRetriableError(err: {
+  code?: string | null;
+  message?: string | null;
+  status?: number | null;
+}): boolean {
   return classifyOutboxFailure(err).isDeadLetter;
+}
+
+export interface UpsertConfirmationResult {
+  confirmed: boolean;
+  reason: string | null;
+}
+
+/**
+ * Verifies that Supabase actually persisted and echoed back the changed row.
+ * Prevents "Synced" from ever appearing if RLS silently updated 0 rows or
+ * an ON CONFLICT DO NOTHING dropped a started -> scored transition.
+ */
+export function verifyConfirmedUpsertRow(
+  table: "attempts" | "station_resets",
+  payload: Record<string, unknown>,
+  returnedRow: Record<string, unknown> | null | undefined
+): UpsertConfirmationResult {
+  if (!returnedRow || typeof returnedRow.id !== "string") {
+    return {
+      confirmed: false,
+      reason: "Server did not confirm row update (0 rows changed — check RLS UPDATE policy)"
+    };
+  }
+  if (typeof payload.id === "string" && returnedRow.id !== payload.id) {
+    return {
+      confirmed: false,
+      reason: "Server returned mismatched row ID"
+    };
+  }
+  if (table === "attempts") {
+    const expectedState = typeof payload.state === "string" ? payload.state : null;
+    const actualState = typeof returnedRow.state === "string" ? returnedRow.state : null;
+    if (expectedState && actualState !== expectedState) {
+      return {
+        confirmed: false,
+        reason:
+          "Server row state mismatch: expected '" +
+          expectedState +
+          "' but server has '" +
+          String(actualState) +
+          "'"
+      };
+    }
+    if (typeof payload.voided === "boolean" && typeof returnedRow.voided === "boolean") {
+      if (returnedRow.voided !== payload.voided) {
+        return {
+          confirmed: false,
+          reason: "Server did not confirm voided flag change"
+        };
+      }
+    }
+  }
+  return { confirmed: true, reason: null };
 }
 
 export async function enqueueWrite(
@@ -36,7 +93,10 @@ export async function enqueueWrite(
 
 export async function cacheStations(stations: StationConfig[]): Promise<void> {
   if (!stations.length) return;
-  const dbAny = offlineDb as unknown as Record<string, { bulkPut?: (rows: unknown[]) => Promise<unknown> }>;
+  const dbAny = offlineDb as unknown as Record<
+    string,
+    { bulkPut?: (rows: unknown[]) => Promise<unknown> }
+  >;
   if (dbAny.stations?.bulkPut) {
     await dbAny.stations.bulkPut(stations);
   } else {
@@ -46,7 +106,10 @@ export async function cacheStations(stations: StationConfig[]): Promise<void> {
 
 export async function cacheTeams(teams: TeamPublic[]): Promise<void> {
   if (!teams.length) return;
-  const dbAny = offlineDb as unknown as Record<string, { bulkPut?: (rows: unknown[]) => Promise<unknown> }>;
+  const dbAny = offlineDb as unknown as Record<
+    string,
+    { bulkPut?: (rows: unknown[]) => Promise<unknown> }
+  >;
   if (dbAny.teams?.bulkPut) {
     await dbAny.teams.bulkPut(teams);
   } else {
@@ -66,13 +129,11 @@ export async function dismissConflict(id: string): Promise<void> {
 }
 
 /**
- * 1.1 & 1.2 Idempotent Outbox Flusher:
- *  - Uses ON CONFLICT (id) DO NOTHING (ignoreDuplicates: true) so duplicate UUID submits
- *    return clean success without creating duplicate rows or false conflicts.
- *  - Routes 401/403/409/locked DB/validation errors into status = 'dead_letter' with a
- *    structured dead_letter_reason. Never auto-deletes any record.
- *  - When DB results are locked (P0001), deposits a copy into public.quarantine so
- *    Hub sees the late write immediately.
+ * Priority 1 Fixed Outbox Flusher:
+ *  - Uses ON CONFLICT (id) DO UPDATE (ignoreDuplicates: false) so started -> scored
+ *    and scored -> voided updates actually overwrite the row instead of being dropped.
+ *  - Requests the updated row back via .select(...) and marks "synced" ONLY after
+ *    verifyConfirmedUpsertRow() confirms the server persisted the new state.
  */
 export async function flushOutbox(session: RoleSession): Promise<{
   synced: number;
@@ -105,9 +166,13 @@ export async function flushOutbox(session: RoleSession): Promise<{
     await offlineDb.outbox.update(item.id, { status: "syncing" });
     try {
       const payload = item.payload as Record<string, unknown>;
-      const { error } = await supabase
+      const selectCols = item.table === "attempts" ? "id, state, voided, version" : "id";
+
+      const { data: confirmedRow, error } = await supabase
         .from(item.table)
-        .upsert(payload, { onConflict: "id", ignoreDuplicates: true });
+        .upsert(payload, { onConflict: "id", ignoreDuplicates: false })
+        .select(selectCols)
+        .maybeSingle();
 
       if (error) {
         const classified = classifyOutboxFailure({
@@ -150,6 +215,23 @@ export async function flushOutbox(session: RoleSession): Promise<{
           });
           failed += 1;
         }
+        continue;
+      }
+
+      const verification = verifyConfirmedUpsertRow(
+        item.table,
+        payload,
+        confirmedRow as unknown as Record<string, unknown> | null
+      );
+
+      if (!verification.confirmed) {
+        const reason = verification.reason ?? "Server did not confirm write";
+        await offlineDb.outbox.update(item.id, {
+          status: "dead_letter",
+          last_error: reason,
+          dead_letter_reason: reason
+        });
+        deadLettered += 1;
         continue;
       }
 

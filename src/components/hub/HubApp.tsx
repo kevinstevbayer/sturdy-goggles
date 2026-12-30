@@ -73,6 +73,7 @@ import { BottomNav, EclipseToggle, SilkBackground, SunlightToggle, type BottomNa
 import { computePhase2Leaderboard } from "@/lib/scoring/phase2Rules";
 import { isRosterLocked, validateTeamRoster } from "@/lib/ops/roster";
 import { subscribeResilientTables } from "@/lib/supabase/realtimeResilience";
+import { evaluateSafeVoidStuckRun } from "@/lib/ops/safeVoid";
 import { evaluateGoLivePreflight } from "@/lib/ops/preflight";
 import { computeRankDelta } from "@/lib/motion";
 import { getQuestTrack } from "@/lib/quests/catalog";
@@ -326,19 +327,17 @@ export function HubApp() {
       }, 500);
     };
 
-    const channel = supabase
-      .channel("hub-live")
-      .on("postgres_changes", { event: "*", schema: "public", table: "attempts" }, scheduleLoad)
-      .on("postgres_changes", { event: "*", schema: "public", table: "teams" }, scheduleLoad)
-      .on("postgres_changes", { event: "*", schema: "public", table: "station_resets" }, scheduleLoad)
-      .on("postgres_changes", { event: "*", schema: "public", table: "event_settings" }, scheduleLoad)
-      .subscribe();
+    const unsubscribeResilient = subscribeResilientTables(supabase, {
+      channelName: "hub-live-resilient",
+      tables: ["attempts", "teams", "station_resets", "station_admin_state", "device_heartbeats", "event_settings"],
+      onRefresh: () => loadAll(s)
+    });
 
     const clockId = window.setInterval(() => setNowMs(Date.now()), 5000);
     const pollId = window.setInterval(() => void loadAll(s), 15000);
     return () => {
       if (debounceTimer !== null) window.clearTimeout(debounceTimer);
-      void supabase.removeChannel(channel);
+      unsubscribeResilient();
       window.clearInterval(clockId);
       window.clearInterval(pollId);
     };

@@ -88,12 +88,26 @@ export function subscribeResilientTables(
     connect();
   };
 
+  const onFocusOrVisible = () => {
+    if (disposed) return;
+    if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+    void onRefresh();
+  };
+
   window.addEventListener("online", onOnline);
+  window.addEventListener("focus", onFocusOrVisible);
+  if (typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", onFocusOrVisible);
+  }
   connect();
 
   return () => {
     disposed = true;
     window.removeEventListener("online", onOnline);
+    window.removeEventListener("focus", onFocusOrVisible);
+    if (typeof document !== "undefined") {
+      document.removeEventListener("visibilitychange", onFocusOrVisible);
+    }
     if (retryTimer !== null) window.clearTimeout(retryTimer);
     if (debounceTimer !== null) window.clearTimeout(debounceTimer);
     if (activeChannel) {

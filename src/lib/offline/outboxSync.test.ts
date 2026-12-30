@@ -1,0 +1,43 @@
+import fs from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { verifyConfirmedUpsertRow } from "./outbox";
+
+describe("Priority 1 sync bug: outbox upsert & server confirmation", () => {
+  it("never uses ignoreDuplicates: true in outbox.ts (would silently drop started -> scored)", () => {
+    const src = fs.readFileSync(path.join(process.cwd(), "src/lib/offline/outbox.ts"), "utf8");
+    expect(src).not.toContain("ignoreDuplicates: true");
+    expect(src).toContain("ignoreDuplicates: false");
+    expect(src).toContain(".select(");
+  });
+
+  it("rejects empty/unconfirmed server response (e.g. RLS blocked UPDATE with 0 rows)", () => {
+    const res = verifyConfirmedUpsertRow(
+      "attempts",
+      { id: "att-1", state: "scored", voided: false },
+      null
+    );
+    expect(res.confirmed).toBe(false);
+    expect(res.reason).toContain("0 rows changed");
+  });
+
+  it("rejects stale server state when server still holds started instead of scored", () => {
+    const res = verifyConfirmedUpsertRow(
+      "attempts",
+      { id: "att-1", state: "scored", voided: false },
+      { id: "att-1", state: "started", voided: false }
+    );
+    expect(res.confirmed).toBe(false);
+    expect(res.reason).toContain("expected 'scored'");
+  });
+
+  it("confirms sync only when server echoes back the updated scored row", () => {
+    const res = verifyConfirmedUpsertRow(
+      "attempts",
+      { id: "att-1", state: "scored", voided: false },
+      { id: "att-1", state: "scored", voided: false, version: 2 }
+    );
+    expect(res.confirmed).toBe(true);
+    expect(res.reason).toBeNull();
+  });
+});
