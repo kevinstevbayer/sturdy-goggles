@@ -1,7 +1,8 @@
-// Supabase Edge Function (Deno): Role Link / PIN / Takeover QR / Refresh / Clear Lockout
-// - Access JWT: 60 minutes (HS256)
-// - Refresh token: 24 hours, single-use and rotating, SHA-256 hashed in role_sessions
-// - PIN lockout: 5 failures -> 60s cooldown per role (or ip_hash if role unknown), Hub can clear
+// Supabase Edge Function (Deno): Hardened Phase 0 Role Auth
+// - Salted SHA-256 PIN hashing (pin_salt + pin_hash); readable pin_code is NULL after rotation
+// - list_roles NEVER returns readable PINs
+// - Server-side 5-failure / 60s lockout enforced on BOTH role and IP hash
+// - Hub-only regenerate & rotate_all return one_time_pin ONCE for immediate display
 
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.46.1";
 import { jwtVerify, SignJWT } from "https://esm.sh/jose@5.9.6";
@@ -18,6 +19,8 @@ const ACCESS_TTL_SEC = 60 * 60; // 60 minutes
 const REFRESH_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 const PIN_MAX_FAILURES = 5;
 const PIN_COOLDOWN_MS = 60_000;
+const ASC_SEQ = "01234567890123456789";
+const DESC_SEQ = "98765432109876543210";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -40,6 +43,15 @@ async function sha256Hex(input: string): Promise<string> {
     .join("");
 }
 
+function constantTimeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
 function randomSecret(length = 24): string {
   const alphabet = "ABCDEFGHJKMNPQRSTVWXYZabcdefghjkmnpqrstvwxyz23456789";
   const buf = new Uint8Array(length);
@@ -47,10 +59,39 @@ function randomSecret(length = 24): string {
   return Array.from(buf, (b) => alphabet[b % alphabet.length]).join("");
 }
 
-function randomPin(): string {
+function isWeakPin(pin: string): boolean {
+  if (!/^[0-9]{6}$/.test(pin)) return true;
+  if (/^([0-9])\1{5}$/.test(pin)) return true;
+  if (ASC_SEQ.includes(pin) || DESC_SEQ.includes(pin)) return true;
+  if (/^([0-9]{2})\1{2}$/.test(pin) || /^([0-9]{3})\1$/.test(pin)) return true;
+  return false;
+}
+
+function generateStrongPin(excludeSet: Set<string> = new Set()): string {
   const buf = new Uint32Array(1);
-  crypto.getRandomValues(buf);
-  return String(buf[0]! % 1_000_000).padStart(6, "0");
+  for (let tries = 0; tries < 200; tries++) {
+    crypto.getRandomValues(buf);
+    const pin = String(buf[0]! % 1_000_000).padStart(6, "0");
+    if (!isWeakPin(pin) && !excludeSet.has(pin)) {
+      return pin;
+    }
+  }
+  throw new Error("FAILED_TO_GENERATE_STRONG_PIN");
+}
+
+async function verifyCredentialPin(
+  cred: { pin_code?: string | null; pin_salt?: string | null; pin_hash?: string | null },
+  candidatePin: string
+): Promise<boolean> {
+  if (cred.pin_salt && cred.pin_hash) {
+    const computed = await sha256Hex(cred.pin_salt + ":" + candidatePin);
+    return constantTimeEqual(computed, cred.pin_hash);
+  }
+  // Legacy fallback only until admin_rotate_all_pins() / regenerate has been executed
+  if (cred.pin_code) {
+    return constantTimeEqual(cred.pin_code, candidatePin);
+  }
+  return false;
 }
 
 async function mintRoleJwt(params: {
@@ -125,17 +166,16 @@ Deno.serve(async (req: Request) => {
   }
 
   const action = String(payload.action ?? "login");
-  const ipRaw = req.headers.get("x-forwarded-for") ?? "unknown";
-  const ipHash = await sha256Hex(ipRaw);
+  const forwarded = req.headers.get("x-forwarded-for") ?? req.headers.get("cf-connecting-ip") ?? "unknown";
+  const clientIp = forwarded.split(",")[0]?.trim() || "unknown";
+  const ipHash = await sha256Hex(clientIp);
 
   // ---------------------------------------------------------------------------
   // ACTION: refresh (Single-use rotating 24h refresh token -> fresh 60m JWT)
   // ---------------------------------------------------------------------------
   if (action === "refresh") {
     const rawRefresh = typeof payload.refresh_token === "string" ? payload.refresh_token.trim() : "";
-    if (!rawRefresh) {
-      return jsonResponse({ error: "REFRESH_TOKEN_REQUIRED" }, 401);
-    }
+    if (!rawRefresh) return jsonResponse({ error: "REFRESH_TOKEN_REQUIRED" }, 401);
 
     const tokenHash = await sha256Hex(rawRefresh);
     const { data: sess } = await supabase
@@ -191,7 +231,7 @@ Deno.serve(async (req: Request) => {
   }
 
   // ---------------------------------------------------------------------------
-  // ACTION: clear_lockout (0.4 — Verified Hub JWT clears 60s PIN cooldown)
+  // ACTION: clear_lockout (Verified Hub JWT clears 60s PIN cooldown)
   // ---------------------------------------------------------------------------
   if (action === "clear_lockout") {
     const hub = await verifyHubCaller(req, supabase);
@@ -215,12 +255,12 @@ Deno.serve(async (req: Request) => {
     }
 
     const { error } = await query;
-    if (error) return jsonResponse({ error: "CLEAR_LOCKOUT_FAILED", detail: error.message }, 500);
+    if (error) return jsonResponse({ error: "CLEAR_LOCKOUT_FAILED" }, 500);
     return jsonResponse({ ok: true, cleared_role: targetRole });
   }
 
   // ---------------------------------------------------------------------------
-  // ACTION: list_roles (Verified Hub JWT required)
+  // ACTION: list_roles (Verified Hub JWT required; NEVER returns readable PINs)
   // ---------------------------------------------------------------------------
   if (action === "list_roles") {
     const hub = await verifyHubCaller(req, supabase);
@@ -228,11 +268,18 @@ Deno.serve(async (req: Request) => {
 
     const { data, error } = await supabase
       .from("role_credentials")
-      .select("role, station_id, secret_token, pin_code")
+      .select("role, station_id, secret_token, pin_hash, updated_at")
       .order("role", { ascending: true });
 
-    if (error) return jsonResponse({ error: "LIST_ROLES_FAILED", detail: error.message }, 500);
-    return jsonResponse({ roles: data ?? [] });
+    if (error) return jsonResponse({ error: "LIST_ROLES_FAILED" }, 500);
+    const roles = (data ?? []).map((row) => ({
+      role: row.role,
+      station_id: row.station_id,
+      secret_token: row.secret_token,
+      has_pin_hash: Boolean(row.pin_hash),
+      updated_at: row.updated_at ?? null
+    }));
+    return jsonResponse({ roles });
   }
 
   // ---------------------------------------------------------------------------
@@ -258,12 +305,12 @@ Deno.serve(async (req: Request) => {
       station_id: cred.station_id
     });
 
-    if (insErr) return jsonResponse({ error: "TAKEOVER_CREATE_FAILED", detail: insErr.message }, 500);
+    if (insErr) return jsonResponse({ error: "TAKEOVER_CREATE_FAILED" }, 500);
     return jsonResponse({ token, role: cred.role });
   }
 
   // ---------------------------------------------------------------------------
-  // ACTION: regenerate (Verified Hub JWT required; rotates secret & PIN + revokes)
+  // ACTION: regenerate (Verified Hub JWT required; hashes strong PIN, clears pin_code)
   // ---------------------------------------------------------------------------
   if (action === "regenerate") {
     const hub = await verifyHubCaller(req, supabase);
@@ -271,14 +318,22 @@ Deno.serve(async (req: Request) => {
     if (!hub.ok || !targetRole) return jsonResponse({ error: "HUB_AUTH_REQUIRED" }, 403);
 
     const newSecret = randomSecret(24);
-    const newPin = randomPin();
+    const newPin = generateStrongPin();
+    const newSalt = randomSecret(32);
+    const newHash = await sha256Hex(newSalt + ":" + newPin);
 
     const { error: updErr } = await supabase
       .from("role_credentials")
-      .update({ secret_token: newSecret, pin_code: newPin, updated_at: new Date().toISOString() })
+      .update({
+        secret_token: newSecret,
+        pin_code: null,
+        pin_salt: newSalt,
+        pin_hash: newHash,
+        updated_at: new Date().toISOString()
+      })
       .eq("role", targetRole);
 
-    if (updErr) return jsonResponse({ error: "REGENERATE_FAILED", detail: updErr.message }, 400);
+    if (updErr) return jsonResponse({ error: "REGENERATE_FAILED" }, 400);
 
     await supabase
       .from("role_sessions")
@@ -290,7 +345,74 @@ Deno.serve(async (req: Request) => {
       .eq("role", targetRole)
       .is("revoked_at", null);
 
-    return jsonResponse({ role: targetRole, secret_token: newSecret, pin_code: newPin });
+    await supabase
+      .from("takeover_tokens")
+      .update({ used_at: new Date().toISOString() })
+      .eq("role", targetRole)
+      .is("used_at", null);
+
+    return jsonResponse({
+      role: targetRole,
+      secret_token: newSecret,
+      one_time_pin: newPin
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // ACTION: rotate_all (Verified Hub JWT required; rotates all 8 roles & revokes others)
+  // ---------------------------------------------------------------------------
+  if (action === "rotate_all") {
+    const hub = await verifyHubCaller(req, supabase);
+    if (!hub.ok) return jsonResponse({ error: "HUB_AUTH_REQUIRED" }, 403);
+
+    const { data: allRoles, error: fetchErr } = await supabase
+      .from("role_credentials")
+      .select("role")
+      .order("role", { ascending: true });
+
+    if (fetchErr || !allRoles) return jsonResponse({ error: "ROTATE_ALL_FAILED" }, 500);
+
+    const usedPins = new Set<string>();
+    const rotatedList: { role: string; one_time_pin: string; secret_token: string }[] = [];
+
+    for (const r of allRoles) {
+      const newPin = generateStrongPin(usedPins);
+      usedPins.add(newPin);
+      const newSalt = randomSecret(32);
+      const newHash = await sha256Hex(newSalt + ":" + newPin);
+      const newSecret = randomSecret(24);
+
+      await supabase
+        .from("role_credentials")
+        .update({
+          secret_token: newSecret,
+          pin_code: null,
+          pin_salt: newSalt,
+          pin_hash: newHash,
+          updated_at: new Date().toISOString()
+        })
+        .eq("role", r.role);
+
+      rotatedList.push({ role: r.role, one_time_pin: newPin, secret_token: newSecret });
+    }
+
+    // Revoke all other sessions except the calling Hub session so admin can copy the new PINs
+    await supabase
+      .from("role_sessions")
+      .update({
+        revoked_at: new Date().toISOString(),
+        revoked_reason: "p0_rotate_all",
+        refresh_token_hash: null
+      })
+      .neq("session_id", hub.sessionId)
+      .is("revoked_at", null);
+
+    await supabase
+      .from("takeover_tokens")
+      .update({ used_at: new Date().toISOString() })
+      .is("used_at", null);
+
+    return jsonResponse({ rotated: rotatedList });
   }
 
   // ---------------------------------------------------------------------------
@@ -314,35 +436,44 @@ Deno.serve(async (req: Request) => {
     hubOverrideAuthorized = true;
   }
 
-  // 0.4 PIN lockout: 5 failures -> 60s cooldown scoped per role when known, else per IP
+  // Server-side PIN lockout & rate limiting: 5 failures -> 60s cooldown
   if (pin !== null) {
     const cutoff = new Date(Date.now() - PIN_COOLDOWN_MS).toISOString();
-    let failQuery = supabase
-      .from("pin_attempts")
-      .select("attempted_at")
-      .eq("succeeded", false)
-      .is("cleared_at", null)
-      .gte("attempted_at", cutoff)
-      .order("attempted_at", { ascending: true });
 
-    if (requestedRole) {
-      failQuery = failQuery.eq("role", requestedRole);
-    } else {
-      failQuery = failQuery.eq("ip_hash", ipHash);
-    }
+    const checkWindow = async (col: "role" | "ip_hash", val: string) => {
+      const { data: fails } = await supabase
+        .from("pin_attempts")
+        .select("attempted_at")
+        .eq("succeeded", false)
+        .is("cleared_at", null)
+        .eq(col, val)
+        .gte("attempted_at", cutoff)
+        .order("attempted_at", { ascending: true });
 
-    const { data: recentFails } = await failQuery;
-    if ((recentFails?.length ?? 0) >= PIN_MAX_FAILURES) {
-      const oldest = recentFails![recentFails!.length - PIN_MAX_FAILURES]!.attempted_at;
-      const retryAfterS = Math.max(
-        1,
-        Math.ceil((Date.parse(oldest) + PIN_COOLDOWN_MS - Date.now()) / 1000)
-      );
+      if ((fails?.length ?? 0) >= PIN_MAX_FAILURES) {
+        const oldest = fails![fails!.length - PIN_MAX_FAILURES]!.attempted_at;
+        return Math.max(1, Math.ceil((Date.parse(oldest) + PIN_COOLDOWN_MS - Date.now()) / 1000));
+      }
+      return 0;
+    };
+
+    const roleRetry = requestedRole ? await checkWindow("role", requestedRole) : 0;
+    const ipRetry = await checkWindow("ip_hash", ipHash);
+    const retryAfterS = Math.max(roleRetry, ipRetry);
+    if (retryAfterS > 0) {
       return jsonResponse({ error: "PIN_RATE_LIMITED", retry_after_s: retryAfterS }, 429);
     }
   }
 
-  let matchedRole: { role: string; station_id: number | null; pin_code: string } | null = null;
+  type CredRow = {
+    role: string;
+    station_id: number | null;
+    pin_code: string | null;
+    pin_salt: string | null;
+    pin_hash: string | null;
+  };
+
+  let matchedRole: CredRow | null = null;
   let usedTakeoverQr = false;
 
   if (takeoverToken) {
@@ -358,39 +489,42 @@ Deno.serve(async (req: Request) => {
 
     const { data: cred } = await supabase
       .from("role_credentials")
-      .select("role, station_id, pin_code")
+      .select("role, station_id, pin_code, pin_salt, pin_hash")
       .eq("role", tk.role)
       .single();
 
-    matchedRole = cred;
+    matchedRole = cred as CredRow | null;
     usedTakeoverQr = true;
   } else if (secret) {
     const { data: cred } = await supabase
       .from("role_credentials")
-      .select("role, station_id, pin_code")
+      .select("role, station_id, pin_code, pin_salt, pin_hash")
       .eq("secret_token", secret)
       .maybeSingle();
 
-    matchedRole = cred;
+    matchedRole = cred as CredRow | null;
   } else if (pin) {
     let credQuery = supabase
       .from("role_credentials")
-      .select("role, station_id, pin_code")
-      .eq("pin_code", pin);
+      .select("role, station_id, pin_code, pin_salt, pin_hash");
 
     if (requestedRole) {
       credQuery = credQuery.eq("role", requestedRole);
     }
 
-    const { data: cred } = await credQuery.maybeSingle();
+    const { data: candidates } = await credQuery;
+    for (const row of (candidates ?? []) as CredRow[]) {
+      if (await verifyCredentialPin(row, pin)) {
+        matchedRole = row;
+        break;
+      }
+    }
 
     await supabase.from("pin_attempts").insert({
       ip_hash: ipHash,
-      role: cred?.role ?? requestedRole ?? null,
-      succeeded: Boolean(cred)
+      role: matchedRole?.role ?? requestedRole ?? null,
+      succeeded: Boolean(matchedRole)
     });
-
-    matchedRole = cred;
   }
 
   if (!matchedRole) return jsonResponse({ error: "INVALID_CREDENTIALS" }, 401);
@@ -404,7 +538,8 @@ Deno.serve(async (req: Request) => {
   const hasActiveDevice = (activeSessions?.length ?? 0) > 0;
 
   if (hasActiveDevice && !usedTakeoverQr) {
-    if (!pin || pin !== matchedRole.pin_code) {
+    const pinValid = pin ? await verifyCredentialPin(matchedRole, pin) : false;
+    if (!pinValid) {
       return jsonResponse({ error: "PIN_REQUIRED_FOR_TAKEOVER" }, 403);
     }
   }
