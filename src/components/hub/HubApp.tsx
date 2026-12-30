@@ -165,6 +165,16 @@ export function HubApp() {
   const [preflightOpen, setPreflightOpen] = useState(false);
   const [hasLockedSnapshot, setHasLockedSnapshot] = useState(false);
   const [initialLoading, setInitialLoading] = useState(true);
+  useEffect(() => {
+    if (teams.length > 0 || stations.length > 0 || settings !== null) {
+      setInitialLoading(false);
+    }
+  }, [teams.length, stations.length, settings]);
+
+  useEffect(() => {
+    const tId = window.setTimeout(() => setInitialLoading(false), 1500);
+    return () => window.clearTimeout(tId);
+  }, []);
   const [holdPending, setHoldPending] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const primaryNavIds = ["leaderboard", "dispatch", "teams", "stations"];
@@ -923,7 +933,11 @@ export function HubApp() {
               <div className="flex items-center gap-2">
                 <h1 className="text-lg font-semibold">{t("hub.tab_leaderboard")}</h1>
                 <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[var(--accent-soft)] text-[var(--accent)]">
-                  {scoring.provisional ? t("hub.provisional") : t("hub.final")}
+                  {resolveLeaderboardBadgeState({
+    hasLockedSnapshot,
+    scoredAttemptCount: attempts.filter((a) => a.state === "scored" && !a.practice && !a.voided).length,
+    scoringNMode: settings?.scoring_n_mode
+  }).label}
                 </span>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -1020,7 +1034,7 @@ export function HubApp() {
             </div>
 
             {/* Podium Tie-Break Assistant */}
-            {podiumTies.length > 0 && (
+            {podiumTies.length > 0 && attempts.some((a) => a.state === "scored" && !a.practice && !a.voided) && (
               <div className="bg-[var(--accent-soft)] border border-[var(--accent)]/40 rounded-[24px] p-3.5 space-y-2 text-xs">
                 <p className="font-semibold text-[var(--accent)]">
                   Tie-Break Assistant: Unresolved Top-3 Tie Detected
