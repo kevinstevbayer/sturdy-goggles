@@ -63,6 +63,8 @@ import { BrandMark } from "@/components/ui/BrandMark";
 import { TimerRing } from "@/components/host/TimerRing";
 import { EclipseToggle, SilkBackground, StatusPill, SunlightToggle } from "@/components/glass";
 import { buildPanicOutboxBundle } from "@/lib/offline/deadLetter";
+import { getOutboxCounts } from "@/lib/offline/outbox";
+import { computeHostSyncStatus, formatRejectedCopyPayload } from "@/lib/offline/syncStatus";
 import { evaluateHostScanGuards, type ScanGuardEvaluation } from "@/lib/ops/scanGuards";
 import { useThemeAndContrast } from "@/lib/motion";
 import { SessionBanners } from "@/components/ui/SessionBanners";
@@ -215,6 +217,9 @@ export function HostApp() {
   const [outboxItems, setOutboxItems] = useState<OutboxItem[]>([]);
   const [confirmDiscardId, setConfirmDiscardId] = useState<string | null>(null);
   const [panicExportMsg, setPanicExportMsg] = useState<string | null>(null);
+  const [rejectedCount, setRejectedCount] = useState(0);
+  const [copiedErrorId, setCopiedErrorId] = useState<string | null>(null);
+  const [rerunRequestStatus, setRerunRequestStatus] = useState<string | null>(null);
   const [scanGuardWarning, setScanGuardWarning] = useState<{
     team: TeamPublic;
     evalResult: ScanGuardEvaluation;
@@ -241,6 +246,25 @@ export function HostApp() {
   const shouldHoldWakeLock = phase !== "scan" && phase !== "reset";
   const { wakeLockActive, reacquireWakeLock } = useWakeLockGuard(shouldHoldWakeLock, phase);
   const { swUpdateWaiting, applySwUpdate } = useSwUpdate();
+
+  // Commit 1C (SYNC-3): Poll Dexie rejected count so "Synced" never appears while writes are rejected
+  useEffect(() => {
+    let active = true;
+    const syncCounts = async () => {
+      try {
+        const counts = await getOutboxCounts();
+        if (active) setRejectedCount(counts.rejectedCount);
+      } catch {
+        // non-fatal
+      }
+    };
+    void syncCounts();
+    const id = window.setInterval(() => void syncCounts(), 3000);
+    return () => {
+      active = false;
+      window.clearInterval(id);
+    };
+  }, [phase, prefsOpen]);
 
   const { staleVersion, sessionExpiring, clearSessionExpiring } = useDeviceHealth({
     session,
@@ -722,10 +746,33 @@ export function HostApp() {
         .where("team_id")
         .equals(found.id)
         .toArray();
+      let combinedTeamAttempts = [...localTeamAttempts];
+      if (session && typeof navigator !== "undefined" && navigator.onLine) {
+        try {
+          const supabaseCheck = getSupabaseClient(session);
+          const { data: serverAtts } = await supabaseCheck
+            .from("attempts")
+            .select("id, station_id, time_ms, practice, voided, state")
+            .eq("team_id", found.id)
+            .eq("practice", false)
+            .eq("voided", false);
+          if (Array.isArray(serverAtts) && serverAtts.length > 0) {
+            const seenIds = new Set(combinedTeamAttempts.map((a) => a.id));
+            for (const sAtt of serverAtts) {
+              if (!seenIds.has(sAtt.id)) {
+                combinedTeamAttempts.push(sAtt as unknown as AttemptRow);
+              }
+            }
+          }
+        } catch {
+          // Offline-safe: fall back to local Dexie attempts
+        }
+      }
+      setRerunRequestStatus(null);
       const guardEval = evaluateHostScanGuards({
         team: found,
         stationId: station.id,
-        teamScoredAttempts: localTeamAttempts,
+        teamScoredAttempts: combinedTeamAttempts,
         hasRerunGrant: Boolean(matchingRerun),
         isPractice
       });
@@ -1150,6 +1197,33 @@ export function HostApp() {
             className="h-8 px-3 rounded-2xl bg-warning text-white font-semibold"
           >
             Keep Awake · விழித்திரு
+          </button>
+        </div>
+      )}
+
+      {/* Commit 1C (SYNC-3): Persistent Rejected Writes Banner — never hidden while rejected > 0 */}
+      {rejectedCount > 0 && (
+        <div
+          role="alert"
+          className="bg-[var(--danger)] text-white px-4 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2"
+        >
+          <span className="font-bold inline-flex items-center gap-1.5">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span>
+              Sync Failed: {rejectedCount} rejected write{rejectedCount === 1 ? "" : "s"} — NOT synced to Hub
+            </span>
+          </span>
+          <button
+            type="button"
+            onClick={async () => {
+              setOutboxItems(
+                await offlineDb.outbox.orderBy("created_at").reverse().limit(25).toArray()
+              );
+              setPrefsOpen(true);
+            }}
+            className="h-8 px-3 rounded-full bg-white text-[var(--danger)] font-extrabold shrink-0"
+          >
+            View &amp; Fix
           </button>
         </div>
       )}
@@ -2125,11 +2199,29 @@ export function HostApp() {
                             {it.status}
                           </span>
                         </div>
-                        {it.dead_letter_reason && (
-                          <p className="text-[10px] text-[var(--danger)]">{it.dead_letter_reason}</p>
+                        {(it.dead_letter_reason || it.last_error) && (
+                          <p className="text-[11px] text-[var(--danger)] whitespace-pre-wrap break-words font-medium select-text">
+                            {it.dead_letter_reason || it.last_error}
+                          </p>
                         )}
                         {isDead && (
-                          <div className="flex items-center gap-1.5 pt-0.5">
+                          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const text = formatRejectedCopyPayload(it);
+                                try {
+                                  await navigator.clipboard?.writeText(text);
+                                  setCopiedErrorId(it.id);
+                                  window.setTimeout(() => setCopiedErrorId(null), 2000);
+                                } catch {
+                                  // ignore clipboard error
+                                }
+                              }}
+                              className="h-6 px-2 rounded border border-[var(--rim-subtle)] bg-[var(--surface-strong)] text-[10px] font-semibold"
+                            >
+                              {copiedErrorId === it.id ? "Copied ✓" : "Copy error"}
+                            </button>
                             <button
                               type="button"
                               onClick={async () => {
@@ -2188,13 +2280,44 @@ export function HostApp() {
             </div>
 
             {scanGuardWarning.evalResult.duplicateAttempt && (
-              <div className="p-3 rounded-2xl bg-[var(--danger-soft)] border border-danger/40 text-sm space-y-1">
+              <div className="p-3 rounded-2xl bg-[var(--danger-soft)] border border-[var(--danger)]/40 text-sm space-y-2">
                 <p className="font-bold text-[var(--danger)]">
                   Already scored here ({formatDurationMs(scanGuardWarning.evalResult.duplicateAttempt.timeMs)}) · ஏற்கனவே மதிப்பெண் உள்ளது
                 </p>
                 <p className="text-xs text-[var(--text)]">
-                  Ask Hub for a Rerun Grant before re-running, or override to log an exception.
+                  Reruns require Hub approval. Request a Rerun Grant from Hub before starting again — starting without approval will be rejected by the server.
                 </p>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const supabase = getSupabaseClient(session);
+                    try {
+                      await supabase.from("incidents").insert({
+                        station_id: station.id,
+                        team_id: scanGuardWarning.team.id,
+                        category: "dispute",
+                        text:
+                          "Rerun Grant requested at S" +
+                          station.id +
+                          " for Team #" +
+                          scanGuardWarning.team.number +
+                          " (prior result: " +
+                          formatDurationMs(scanGuardWarning.evalResult.duplicateAttempt!.timeMs) +
+                          ")",
+                        raised_by_role: session.role
+                      });
+                      setRerunRequestStatus("Rerun request sent to Hub ✓. Rescan once Hub grants approval.");
+                    } catch {
+                      setRerunRequestStatus("Offline: radio Hub to grant rerun for Team #" + scanGuardWarning.team.number);
+                    }
+                  }}
+                  className="h-10 px-3.5 rounded-full bg-[var(--danger)] text-white text-xs font-bold"
+                >
+                  Request Rerun from Hub · Hub அனுமதி கேள்
+                </button>
+                {rerunRequestStatus && (
+                  <p className="text-xs font-bold text-[var(--success)]">{rerunRequestStatus}</p>
+                )}
               </div>
             )}
 
@@ -2283,30 +2406,30 @@ export function HostApp() {
               >
                 Cancel · ரத்து
               </button>
-              <button
-                type="button"
-                onClick={async () => {
-                  const supabase = getSupabaseClient(session);
-                  try {
-                    await supabase.from("scan_override_logs").insert({
-                      actor_role: session.role,
-                      station_id: station.id,
-                      team_id: scanGuardWarning.team.id,
-                      guard_type: scanGuardWarning.evalResult.duplicateAttempt
-                        ? "duplicate_attempt"
-                        : "off_route",
-                      action_taken: "host_override_continue",
-                      detail: JSON.stringify(scanGuardWarning.evalResult)
-                    });
-                  } catch {
-                    // Offline-safe
-                  }
-                  setScanGuardWarning(null);
-                }}
-                className="h-11 px-4 rounded-2xl bg-warning text-white text-sm font-bold"
-              >
-                Override &amp; Continue · தொடரவும்
-              </button>
+              {!scanGuardWarning.evalResult.duplicateAttempt && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const supabase = getSupabaseClient(session);
+                    try {
+                      await supabase.from("scan_override_logs").insert({
+                        actor_role: session.role,
+                        station_id: station.id,
+                        team_id: scanGuardWarning.team.id,
+                        guard_type: "off_route",
+                        action_taken: "host_override_continue",
+                        detail: JSON.stringify(scanGuardWarning.evalResult)
+                      });
+                    } catch {
+                      // Offline-safe
+                    }
+                    setScanGuardWarning(null);
+                  }}
+                  className="h-11 px-4 rounded-2xl bg-[var(--warning)] text-white text-sm font-bold"
+                >
+                  Override &amp; Continue · தொடரவும்
+                </button>
+              )}
             </div>
           </div>
         </div>

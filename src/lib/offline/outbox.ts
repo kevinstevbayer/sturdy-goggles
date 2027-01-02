@@ -129,6 +129,21 @@ export async function dismissConflict(id: string): Promise<void> {
 }
 
 /**
+ * Returns authoritative counts of pending (retriable) and rejected (dead_letter/conflict)
+ * outbox writes so the UI never displays "Synced" while rejected items exist (SYNC-3).
+ */
+export async function getOutboxCounts(): Promise<{
+  pendingCount: number;
+  rejectedCount: number;
+}> {
+  const [pendingCount, rejectedCount] = await Promise.all([
+    offlineDb.outbox.where("status").anyOf("queued", "failed", "syncing").count(),
+    offlineDb.outbox.where("status").anyOf("conflict", "dead_letter").count()
+  ]);
+  return { pendingCount, rejectedCount };
+}
+
+/**
  * Commit 1B Atomic Outbox Flusher:
  *  - Flushes attempts BEFORE station_resets so reset rows link to persisted attempts.
  *  - Calls single-transaction idempotent RPCs (host_sync_attempt / host_sync_reset).
@@ -266,5 +281,6 @@ export async function flushOutbox(session: RoleSession): Promise<{
     }
   }
 
-  return { synced, failed, deadLettered, pendingCount: await countPending() };
+  const finalCounts = await getOutboxCounts();
+  return { synced, failed, deadLettered, ...finalCounts };
 }
