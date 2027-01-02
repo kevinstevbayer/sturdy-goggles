@@ -78,6 +78,16 @@ import {
 } from "@/lib/ops/navigationGuard";
 import { shouldShowWakeLockBanner, useWakeLockGuard } from "@/lib/timer/wakeLockGuard";
 import { evaluateTimerDrift } from "@/lib/timer/drift";
+import { ScreenFlashOverlay, type ScreenFlashTone } from "@/components/host/ScreenFlashOverlay";
+import {
+  createTimerFeedbackTracker,
+  isVibrationSupported,
+  loadDeviceFeedbackPrefs,
+  playOptionalBeep,
+  saveDeviceFeedbackPrefs,
+  triggerVibration,
+  type DeviceFeedbackPrefs
+} from "@/lib/timer/haptics";
 
 type HostPhase = "scan" | "ready" | "running" | "result" | "bonus" | "review" | "reset";
 
@@ -241,6 +251,38 @@ export function HostApp() {
   const lastBackPressRef = useRef<number | null>(null);
   const startedMonoRef = useRef<number | null>(null);
   const [timeSuspect, setTimeSuspect] = useState(false);
+  const [feedbackPrefs, setFeedbackPrefs] = useState<DeviceFeedbackPrefs>(() =>
+    loadDeviceFeedbackPrefs()
+  );
+  const [flashTone, setFlashTone] = useState<ScreenFlashTone>(null);
+  const feedbackTrackerRef = useRef(createTimerFeedbackTracker());
+  const flashTimerRef = useRef<number | null>(null);
+
+  const updateFeedbackPrefs = (patch: Partial<DeviceFeedbackPrefs>) => {
+    setFeedbackPrefs((prev) => {
+      const next = { ...prev, ...patch };
+      saveDeviceFeedbackPrefs(next);
+      return next;
+    });
+  };
+
+  const fireHostFeedback = (kind: "start" | "stop" | "cap" | "tick", runKey: string) => {
+    try {
+      if (kind !== "tick") {
+        if (!feedbackTrackerRef.current.shouldFireStateEvent(runKey, kind)) return;
+        setFlashTone(kind);
+        if (flashTimerRef.current !== null) window.clearTimeout(flashTimerRef.current);
+        flashTimerRef.current = window.setTimeout(
+          () => setFlashTone(null),
+          kind === "cap" ? 900 : 380
+        );
+      }
+      triggerVibration(kind, feedbackPrefs);
+      playOptionalBeep(kind, feedbackPrefs);
+    } catch {
+      // Timer logic must NEVER depend on vibration or audio
+    }
+  };
 
   const activeAttemptPhase = isActiveAttemptPhase(phase);
   const shouldHoldWakeLock = phase !== "scan" && phase !== "reset";
@@ -272,6 +314,30 @@ export function HostApp() {
     wakeLockActive,
     onSessionRenewed: (next) => setSession(next)
   });
+
+  // Phase 3 Commit 3A: Per-second timer tick vibration & distinct Time Cap alert (decoupled from timer math)
+  useEffect(() => {
+    if (phase !== "running" || startedAtMs === null) return;
+    const runKey = String(startedAtMs);
+    const capMs = (station?.cap_s ?? 120) * 1000;
+
+    const tickCheck = () => {
+      try {
+        const elapsedMs = Math.max(0, serverAdjustedNow(clockOffsetMs) - startedAtMs);
+        if (elapsedMs >= capMs) {
+          fireHostFeedback("cap", runKey);
+        } else if (feedbackTrackerRef.current.shouldFireSecondTick(runKey, elapsedMs)) {
+          fireHostFeedback("tick", runKey);
+        }
+      } catch {
+        // Never interfere with timer
+      }
+    };
+
+    const id = window.setInterval(tickCheck, 200);
+    return () => window.clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, startedAtMs, station?.cap_s, clockOffsetMs, feedbackPrefs]);
 
   // 0.2 Back/swipe & beforeunload guards during active host attempt phases
   useEffect(() => {
@@ -568,6 +634,7 @@ export function HostApp() {
         monoEndMs: monoEnd
       });
       setTimeSuspect(drift.timeSuspect);
+      fireHostFeedback("stop", String(startedAtMs));
     }
       const nowAdj = serverAdjustedNow(clockOffsetMs);
       setEndedAtMs(nowAdj);
@@ -906,6 +973,7 @@ export function HostApp() {
     startedMonoRef.current = typeof performance !== "undefined" ? performance.now() : null;
     setTimeSuspect(false);
     setStartedAtMs(nowAdj);
+    fireHostFeedback("start", String(nowAdj));
     setElapsedMs(0);
     setHoverStartedAtMs(null);
     setHoldEndsAtMs(null);
@@ -1227,6 +1295,8 @@ export function HostApp() {
           </button>
         </div>
       )}
+
+      <ScreenFlashOverlay tone={flashTone} />
 
       {/* 0.2 Double-Back Leave Guard Chip */}
       {backGuardToast && (
@@ -2120,6 +2190,112 @@ export function HostApp() {
                 </button>
               </div>
             </div>
+
+            {/* Phase 3 Commit 3A: Per-Device Vibration, Timer Tick & iOS Fallback Controls */}
+              <div className="pt-3 border-t border-[var(--rim-subtle)] space-y-2 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-[var(--text)]">
+                    Vibration (Start / Stop / Cap)
+                    {!isVibrationSupported() && (
+                      <span className="ml-1 text-[10px] font-normal text-[var(--text-muted)]">
+                        (Screen flash active on iOS)
+                      </span>
+                    )}
+                  </span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={feedbackPrefs.vibrationEnabled}
+                    onClick={() =>
+                      updateFeedbackPrefs({ vibrationEnabled: !feedbackPrefs.vibrationEnabled })
+                    }
+                    className={
+                      "h-8 px-3 rounded-full font-bold " +
+                      (feedbackPrefs.vibrationEnabled
+                        ? "bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]"
+                        : "border border-[var(--rim-subtle)] text-[var(--text-muted)]")
+                    }
+                  >
+                    {feedbackPrefs.vibrationEnabled ? "ON" : "OFF"}
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-[var(--text)]">Timer tick vibration (1/sec)</span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={feedbackPrefs.tickVibrationEnabled}
+                    disabled={!feedbackPrefs.vibrationEnabled}
+                    onClick={() =>
+                      updateFeedbackPrefs({
+                        tickVibrationEnabled: !feedbackPrefs.tickVibrationEnabled
+                      })
+                    }
+                    className={
+                      "h-8 px-3 rounded-full font-bold disabled:opacity-40 " +
+                      (feedbackPrefs.tickVibrationEnabled && feedbackPrefs.vibrationEnabled
+                        ? "bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]"
+                        : "border border-[var(--rim-subtle)] text-[var(--text-muted)]")
+                    }
+                  >
+                    {feedbackPrefs.tickVibrationEnabled ? "ON" : "OFF"}
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-[var(--text)]">Sound beep (optional)</span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={feedbackPrefs.beepEnabled}
+                    onClick={() =>
+                      updateFeedbackPrefs({ beepEnabled: !feedbackPrefs.beepEnabled })
+                    }
+                    className={
+                      "h-8 px-3 rounded-full font-bold " +
+                      (feedbackPrefs.beepEnabled
+                        ? "bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]"
+                        : "border border-[var(--rim-subtle)] text-[var(--text-muted)]")
+                    }
+                  >
+                    {feedbackPrefs.beepEnabled ? "ON" : "OFF"}
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-1.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      feedbackTrackerRef.current.reset();
+                      fireHostFeedback("start", "test-" + Date.now());
+                    }}
+                    className="h-7 px-2.5 rounded-full border border-[var(--rim-subtle)] text-[11px] font-semibold"
+                  >
+                    Test Start
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      feedbackTrackerRef.current.reset();
+                      fireHostFeedback("stop", "test-" + Date.now());
+                    }}
+                    className="h-7 px-2.5 rounded-full border border-[var(--rim-subtle)] text-[11px] font-semibold"
+                  >
+                    Test Stop
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      feedbackTrackerRef.current.reset();
+                      fireHostFeedback("cap", "test-" + Date.now());
+                    }}
+                    className="h-7 px-2.5 rounded-full border border-[var(--rim-subtle)] text-[11px] font-semibold"
+                  >
+                    Test Cap
+                  </button>
+                </div>
+              </div>
 
             <div className="pt-3 border-t border-[var(--rim-subtle)] space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-1.5">
