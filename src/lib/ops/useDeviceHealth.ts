@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { renewSessionToken, shouldRenewSession, subscribeSessionSync } from "@/lib/auth/renewal";
 import { offlineDb } from "@/lib/offline/db";
+import { getOutboxCounts } from "@/lib/offline/outbox";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import type { RoleSession } from "@/lib/types/domain";
 import { APP_VERSION } from "@/lib/version";
@@ -46,9 +47,40 @@ async function readBatterySafe(): Promise<{ pct: number | null; charging: boolea
   }
 }
 
+async function readStorageEstimateSafe(): Promise<{
+  usedMb: number | null;
+  quotaMb: number | null;
+}> {
+  try {
+    if (
+      typeof navigator === "undefined" ||
+      !navigator.storage ||
+      typeof navigator.storage.estimate !== "function"
+    ) {
+      return { usedMb: null, quotaMb: null };
+    }
+    const est = await navigator.storage.estimate();
+    const usedMb =
+      typeof est.usage === "number" && Number.isFinite(est.usage)
+        ? Math.round((est.usage / (1024 * 1024)) * 10) / 10
+        : null;
+    const quotaMb =
+      typeof est.quota === "number" && Number.isFinite(est.quota)
+        ? Math.round((est.quota / (1024 * 1024)) * 10) / 10
+        : null;
+    return { usedMb, quotaMb };
+  } catch {
+    return { usedMb: null, quotaMb: null };
+  }
+}
+
 /**
- * Runs 15s device heartbeat RPC (with wake_lock_active), monitors Hub app_version mismatch
- * for stale-version banner, and triggers mutex-guarded session renewal at 80% JWT TTL.
+ * Commit 2A Device Health & Telemetry:
+ *  - Sends heartbeat every 15s ONLY while document.visibilityState === "visible"
+ *    (plus immediately when returning to visible).
+ *  - Reports outbox pending count, rejected count, app version, clock offset,
+ *    battery, wake lock, camera permission, storage estimate, and last confirmed write.
+ *  - Triggers mutex-guarded session renewal at 80% JWT TTL.
  */
 export function useDeviceHealth(params: {
   session: RoleSession | null;
@@ -60,7 +92,7 @@ export function useDeviceHealth(params: {
   const [staleVersion, setStaleVersion] = useState(false);
   const [sessionExpiring, setSessionExpiring] = useState(false);
 
-  // Adopt rotated tokens broadcast by sibling tabs/PWA windows (0.3)
+  // Adopt rotated tokens broadcast by sibling tabs/PWA windows
   useEffect(() => {
     if (!session) return;
     return subscribeSessionSync((next) => {
@@ -78,7 +110,12 @@ export function useDeviceHealth(params: {
     async function beat() {
       if (!session || !active) return;
 
-      // 1. Check 80% access JWT lifetime renewal (guarded by navigator.locks / BroadcastChannel)
+      // Heartbeat strictly while visible (reduces background wakeups & keeps 45s stale accurate)
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") {
+        return;
+      }
+
+      // 1. Check 80% access JWT lifetime renewal
       if (shouldRenewSession(session.issued_at_ms, session.expires_at_ms)) {
         const res = await renewSessionToken(session);
         if (!active) return;
@@ -94,29 +131,29 @@ export function useDeviceHealth(params: {
       if (typeof navigator !== "undefined" && !navigator.onLine) return;
 
       try {
-        const outboxDepth = await offlineDb.outbox
-          .where("status")
-          .anyOf("queued", "failed", "syncing")
-          .count();
-        const [battery, cameraPerm, lastSyncMeta] = await Promise.all([
+        const [counts, battery, cameraPerm, storage, lastSyncMeta] = await Promise.all([
+          getOutboxCounts(),
           readBatterySafe(),
           readCameraPermissionSafe(),
+          readStorageEstimateSafe(),
           offlineDb.meta.get("last_sync_at").catch(() => undefined)
         ]);
-        const lastSyncAt =
-          typeof lastSyncMeta?.value === "string" ? lastSyncMeta.value : null;
+        const lastSyncAt = typeof lastSyncMeta?.value === "string" ? lastSyncMeta.value : null;
         const supabase = getSupabaseClient(session);
 
         await supabase.rpc("heartbeat", {
           p_online: true,
-          p_outbox_depth: outboxDepth,
+          p_outbox_depth: counts.pendingCount,
           p_app_version: APP_VERSION,
           p_clock_offset_ms: Math.round(clockOffsetMs),
           p_battery_pct: battery.pct,
           p_charging: battery.charging,
           p_wake_lock_active: wakeLockActive,
           p_camera_permission: cameraPerm,
-          p_last_sync_at: lastSyncAt
+          p_last_sync_at: lastSyncAt,
+          p_rejected_count: counts.rejectedCount,
+          p_storage_used_mb: storage.usedMb,
+          p_storage_quota_mb: storage.quotaMb
         });
 
         if (session.role !== "hub") {
@@ -130,11 +167,24 @@ export function useDeviceHealth(params: {
       }
     }
 
+    const onVisibility = () => {
+      if (typeof document !== "undefined" && document.visibilityState === "visible") {
+        void beat();
+      }
+    };
+
     void beat();
     const id = window.setInterval(() => void beat(), 15_000);
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", onVisibility);
+    }
+
     return () => {
       active = false;
       window.clearInterval(id);
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", onVisibility);
+      }
     };
   }, [session, clockOffsetMs, wakeLockActive, onSessionRenewed]);
 

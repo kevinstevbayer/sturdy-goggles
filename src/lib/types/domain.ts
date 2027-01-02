@@ -175,6 +175,9 @@ export interface DeviceHeartbeatRow {
   wake_lock_active?: boolean | null;
   camera_permission?: "granted" | "prompt" | "denied" | "unsupported" | "unknown" | null;
   last_sync_at?: string | null;
+  rejected_count?: number | null;
+  storage_used_mb?: number | null;
+  storage_quota_mb?: number | null;
 }
 
 export interface BroadcastRow {
