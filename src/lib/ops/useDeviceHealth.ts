@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { renewSessionToken, shouldRenewSession, subscribeSessionSync } from "@/lib/auth/renewal";
 import { offlineDb } from "@/lib/offline/db";
-import { getOutboxCounts } from "@/lib/offline/outbox";
+import { enqueueWrite, flushOutbox, getOutboxCounts } from "@/lib/offline/outbox";
 import { reportUnacknowledgedRejections } from "@/lib/offline/rejectedReporter";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import type { RoleSession } from "@/lib/types/domain";
@@ -178,6 +178,42 @@ export function useDeviceHealth(params: {
       }
     };
 
+    // Respond to Hub end-to-end diagnostic probes via the real Dexie outbox + RLS path
+    const supabaseRealtime = getSupabaseClient(session);
+    const handleProbeRow = async (probeId: string, runId: string) => {
+      if (!session || !active) return;
+      try {
+        await enqueueWrite("diagnostic_probes", probeId, {
+          id: probeId,
+          run_id: runId,
+          target_role: session.role,
+          is_test_probe: true
+        });
+        await flushOutbox(session);
+      } catch {
+        // Non-fatal; Hub probe timeout will report failing hop
+      }
+    };
+
+    const probeChannel = supabaseRealtime
+      .channel("diag-probe-" + session.role + "-" + session.session_id.slice(0, 8))
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "diagnostic_probes",
+          filter: "target_role=eq." + session.role
+        },
+        (payload) => {
+          const row = payload.new as { id?: string; run_id?: string; status?: string } | null;
+          if (row?.id && row?.run_id && row.status === "requested") {
+            void handleProbeRow(row.id, row.run_id);
+          }
+        }
+      )
+      .subscribe();
+
     void beat();
     const id = window.setInterval(() => void beat(), 15_000);
     if (typeof document !== "undefined") {
@@ -186,6 +222,7 @@ export function useDeviceHealth(params: {
 
     return () => {
       active = false;
+      void supabaseRealtime.removeChannel(probeChannel);
       window.clearInterval(id);
       if (typeof document !== "undefined") {
         document.removeEventListener("visibilitychange", onVisibility);

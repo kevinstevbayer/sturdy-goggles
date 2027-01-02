@@ -1548,6 +1548,11 @@ export function HubApp() {
             incidents={incidents}
             teams={teams}
             nowMs={nowMs}
+              stations={stations}
+              attempts={attempts}
+              resets={resets}
+              scoring={scoring}
+              settings={settings}
             onRefresh={() => loadAll(session)}
           />
         )}

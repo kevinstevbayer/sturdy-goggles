@@ -28,7 +28,7 @@ export interface UpsertConfirmationResult {
  * an older state was returned.
  */
 export function verifyConfirmedUpsertRow(
-  table: "attempts" | "station_resets",
+  table: "attempts" | "station_resets" | "diagnostic_probes",
   payload: Record<string, unknown>,
   returnedRow: Record<string, unknown> | null | undefined
 ): UpsertConfirmationResult {
@@ -71,7 +71,7 @@ export function verifyConfirmedUpsertRow(
 }
 
 export async function enqueueWrite(
-  table: "attempts" | "station_resets",
+  table: "attempts" | "station_resets" | "diagnostic_probes",
   id: string,
   payload: Record<string, unknown>
 ): Promise<string> {
@@ -187,11 +187,31 @@ export async function flushOutbox(session: RoleSession): Promise<{
     await offlineDb.outbox.update(item.id, { status: "syncing" });
     try {
       const payload = item.payload as Record<string, unknown>;
-      const rpcName = item.table === "attempts" ? "host_sync_attempt" : "host_sync_reset";
+      let confirmedRow: unknown = null;
+      let error: { code?: string; message?: string } | null = null;
 
-      const { data: confirmedRow, error } = await supabase.rpc(rpcName, {
-        p_payload: payload
-      });
+      if (item.table === "diagnostic_probes") {
+        // Real outbox -> auth -> RLS UPDATE -> Realtime round-trip probe (excluded from scores)
+        const res = await supabase
+          .from("diagnostic_probes")
+          .update({
+            status: "completed",
+            completed_at: new Date().toISOString(),
+            responded_session_id: session.session_id
+          })
+          .eq("id", item.id)
+          .select("id, status")
+          .maybeSingle();
+        confirmedRow = res.data;
+        error = res.error;
+      } else {
+        const rpcName = item.table === "attempts" ? "host_sync_attempt" : "host_sync_reset";
+        const res = await supabase.rpc(rpcName, {
+          p_payload: payload
+        });
+        confirmedRow = res.data;
+        error = res.error;
+      }
 
       if (error) {
         const classified = classifyOutboxFailure({

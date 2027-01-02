@@ -2,7 +2,11 @@
 
 import { useState, type FormEvent } from "react";
 import { AlertTriangle, Battery, CheckCircle2, Radio, RotateCcw, Send, Wifi, WifiOff } from "lucide-react";
+import { HubDiagnosticsPanel } from "@/components/hub/HubDiagnosticsPanel";
 import { PreEventCheckPanel } from "@/components/hub/PreEventCheckPanel";
+import type { ResetDiagnosticInput } from "@/lib/ops/diagnostics";
+import type { ScoringResult } from "@/lib/scoring";
+import type { AttemptRow, EventSettingsRow, StationConfig } from "@/lib/types/domain";
 import { filterActiveHeartbeats } from "@/lib/ops/deviceFilter";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import type {
@@ -24,6 +28,12 @@ interface HubDevicesTabProps {
   teams: TeamRow[];
   nowMs: number;
   onRefresh: () => Promise<void>;
+
+  stations?: StationConfig[];
+  attempts?: AttemptRow[];
+  resets?: ResetDiagnosticInput[];
+  scoring?: ScoringResult | null;
+  settings?: EventSettingsRow | null;
 }
 
 const CANNED_MESSAGES = [
@@ -41,7 +51,12 @@ export function HubDevicesTab({
   incidents,
   teams,
   nowMs,
-  onRefresh
+  onRefresh,
+  stations,
+  attempts,
+  resets,
+  scoring,
+  settings
 }: HubDevicesTabProps) {
   const [target, setTarget] = useState("all");
   const [kind, setKind] = useState<"info" | "hold" | "alert">("info");
@@ -115,6 +130,20 @@ export function HubDevicesTab({
         <h1 className="text-lg font-semibold">Devices &amp; Comms</h1>
         <span className="text-xs text-[var(--text-muted)] tabular-nums">Hub v{APP_VERSION}</span>
       </div>
+
+      {/* Phase 2 Commit 2C: Unified Hub Diagnostics (READY / NOT READY / UNKNOWN) */}
+      <HubDiagnosticsPanel
+        session={session}
+        heartbeats={heartbeats}
+        nowMs={nowMs}
+        teams={teams}
+        stations={stations}
+        attempts={attempts}
+        resets={resets}
+        scoring={scoring}
+        settings={settings}
+        onRefresh={onRefresh}
+      />
 
       {/* Phase 2: Pre-Event Device Check (All 8 Roles) */}
       <PreEventCheckPanel heartbeats={heartbeats} nowMs={nowMs} />

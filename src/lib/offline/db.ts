@@ -3,7 +3,7 @@ import type { AttemptRow, StationConfig, TeamPublic } from "@/lib/types/domain";
 
 export interface OutboxItem {
   id: string;
-  table: "attempts" | "station_resets";
+  table: "attempts" | "station_resets" | "diagnostic_probes";
   payload: Record<string, unknown>;
   status: "queued" | "syncing" | "synced" | "failed" | "conflict" | "dead_letter";
   dead_letter_reason?: string | null;
