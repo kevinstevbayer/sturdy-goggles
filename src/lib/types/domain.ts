@@ -161,6 +161,21 @@ export interface AuditLogRow {
   reason: string;
 }
 
+export interface DeviceRejectedWriteRow {
+  id: string;
+  outbox_item_id: string;
+  session_id: string;
+  role: string;
+  station_id: number | null;
+  table_name: string;
+  error_code: string | null;
+  error_message: string;
+  payload: Record<string, unknown>;
+  reported_at: string;
+  acknowledged_at: string | null;
+  acknowledged_by: string | null;
+}
+
 export interface DeviceHeartbeatRow {
   session_id: string;
   role: string;

@@ -7,6 +7,10 @@ export interface OutboxItem {
   payload: Record<string, unknown>;
   status: "queued" | "syncing" | "synced" | "failed" | "conflict" | "dead_letter";
   dead_letter_reason?: string | null;
+  rejected_error_code?: string | null;
+  rejected_report_id?: string | null;
+  rejected_reported_at?: number | null;
+  rejected_acked_at?: string | null;
   attempts: number;
   next_retry_at: number;
   last_error: string | null;

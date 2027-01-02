@@ -1,6 +1,7 @@
 import { getSupabaseClient } from "@/lib/supabase/client";
 import type { AttemptRow, RoleSession, StationConfig, TeamPublic } from "@/lib/types/domain";
 import { classifyOutboxFailure } from "./deadLetter";
+import { reportUnacknowledgedRejections } from "./rejectedReporter";
 import { offlineDb, type OutboxItem } from "./db";
 
 export function nextBackoffMs(retryCount: number): number {
@@ -221,7 +222,8 @@ export async function flushOutbox(session: RoleSession): Promise<{
           await offlineDb.outbox.update(item.id, {
             status: "dead_letter",
             last_error: classified.reason,
-            dead_letter_reason: classified.reason
+            dead_letter_reason: classified.reason,
+            rejected_error_code: error.code ? String(error.code) : null
           });
           deadLettered += 1;
         } else {
@@ -282,5 +284,12 @@ export async function flushOutbox(session: RoleSession): Promise<{
   }
 
   const finalCounts = await getOutboxCounts();
+  if (finalCounts.rejectedCount > 0) {
+    try {
+      await reportUnacknowledgedRejections(session);
+    } catch {
+      // Non-fatal; item stays locally and will retry on next heartbeat
+    }
+  }
   return { synced, failed, deadLettered, ...finalCounts };
 }

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { renewSessionToken, shouldRenewSession, subscribeSessionSync } from "@/lib/auth/renewal";
 import { offlineDb } from "@/lib/offline/db";
 import { getOutboxCounts } from "@/lib/offline/outbox";
+import { reportUnacknowledgedRejections } from "@/lib/offline/rejectedReporter";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import type { RoleSession } from "@/lib/types/domain";
 import { APP_VERSION } from "@/lib/version";
@@ -155,6 +156,10 @@ export function useDeviceHealth(params: {
           p_storage_used_mb: storage.usedMb,
           p_storage_quota_mb: storage.quotaMb
         });
+
+        if (counts.rejectedCount > 0) {
+          await reportUnacknowledgedRejections(session);
+        }
 
         if (session.role !== "hub") {
           const { data: hubVer } = await supabase.rpc("get_hub_app_version");
