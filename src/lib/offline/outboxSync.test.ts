@@ -3,12 +3,12 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { verifyConfirmedUpsertRow } from "./outbox";
 
-describe("Priority 1 sync bug: outbox upsert & server confirmation", () => {
-  it("never uses ignoreDuplicates: true in outbox.ts (would silently drop started -> scored)", () => {
+describe("Priority 1 sync bug: atomic outbox RPC & server confirmation", () => {
+  it("routes attempts and station_resets through atomic host_sync_* RPCs (never ignoreDuplicates: true)", () => {
     const src = fs.readFileSync(path.join(process.cwd(), "src/lib/offline/outbox.ts"), "utf8");
     expect(src).not.toContain("ignoreDuplicates: true");
-    expect(src).toContain("ignoreDuplicates: false");
-    expect(src).toContain(".select(");
+    expect(src).toContain("host_sync_attempt");
+    expect(src).toContain("host_sync_reset");
   });
 
   it("rejects empty/unconfirmed server response (e.g. RLS blocked UPDATE with 0 rows)", () => {

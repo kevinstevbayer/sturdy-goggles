@@ -24,7 +24,7 @@ export interface UpsertConfirmationResult {
 /**
  * Verifies that Supabase actually persisted and echoed back the changed row.
  * Prevents "Synced" from ever appearing if RLS silently updated 0 rows or
- * an ON CONFLICT DO NOTHING dropped a started -> scored transition.
+ * an older state was returned.
  */
 export function verifyConfirmedUpsertRow(
   table: "attempts" | "station_resets",
@@ -129,11 +129,10 @@ export async function dismissConflict(id: string): Promise<void> {
 }
 
 /**
- * Priority 1 Fixed Outbox Flusher:
- *  - Uses ON CONFLICT (id) DO UPDATE (ignoreDuplicates: false) so started -> scored
- *    and scored -> voided updates actually overwrite the row instead of being dropped.
- *  - Requests the updated row back via .select(...) and marks "synced" ONLY after
- *    verifyConfirmedUpsertRow() confirms the server persisted the new state.
+ * Commit 1B Atomic Outbox Flusher:
+ *  - Flushes attempts BEFORE station_resets so reset rows link to persisted attempts.
+ *  - Calls single-transaction idempotent RPCs (host_sync_attempt / host_sync_reset).
+ *  - Marks "synced" ONLY after verifyConfirmedUpsertRow() confirms the returned server row.
  */
 export async function flushOutbox(session: RoleSession): Promise<{
   synced: number;
@@ -148,14 +147,20 @@ export async function flushOutbox(session: RoleSession): Promise<{
     return { synced: 0, failed: 0, deadLettered: 0, pendingCount: await countPending() };
   }
 
-  const pending = await offlineDb.outbox
+  const pendingRaw = await offlineDb.outbox
     .where("status")
     .anyOf("queued", "failed", "syncing")
     .toArray();
 
-  if (pending.length === 0) {
+  if (pendingRaw.length === 0) {
     return { synced: 0, failed: 0, deadLettered: 0, pendingCount: 0 };
   }
+
+  // Always sync attempts before station_resets in chronological order
+  const pending = [...pendingRaw].sort((a, b) => {
+    if (a.table !== b.table) return a.table === "attempts" ? -1 : 1;
+    return a.created_at - b.created_at;
+  });
 
   const supabase = getSupabaseClient(session);
   let synced = 0;
@@ -166,13 +171,11 @@ export async function flushOutbox(session: RoleSession): Promise<{
     await offlineDb.outbox.update(item.id, { status: "syncing" });
     try {
       const payload = item.payload as Record<string, unknown>;
-      const selectCols = item.table === "attempts" ? "id, state, voided, version" : "id";
+      const rpcName = item.table === "attempts" ? "host_sync_attempt" : "host_sync_reset";
 
-      const { data: confirmedRow, error } = await supabase
-        .from(item.table)
-        .upsert(payload, { onConflict: "id", ignoreDuplicates: false })
-        .select(selectCols)
-        .maybeSingle();
+      const { data: confirmedRow, error } = await supabase.rpc(rpcName, {
+        p_payload: payload
+      });
 
       if (error) {
         const classified = classifyOutboxFailure({
