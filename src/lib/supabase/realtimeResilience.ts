@@ -1,15 +1,19 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+export type RealtimeConnectionStatus = "connecting" | "subscribed" | "disconnected";
+
 export interface ResilientSubscriptionOptions {
   channelName: string;
   tables: string[];
   onRefresh: () => void | Promise<void>;
+  onStatusChange?: (status: RealtimeConnectionStatus) => void;
+  debounceMs?: number;
   baseDelayMs?: number;
   maxDelayMs?: number;
 }
 
 /**
- * Pure exponential backoff calculator with bounded jitter.
+ * Pure exponential backoff calculator bounded by maxDelayMs.
  */
 export function computeReconnectBackoffMs(
   attempt: number,
@@ -21,15 +25,24 @@ export function computeReconnectBackoffMs(
 }
 
 /**
- * 1.5 Subscribes to Supabase Realtime changes with automatic exponential backoff
- * resubscription on CHANNEL_ERROR / TIMED_OUT / CLOSED and triggers a full
- * snapshot refetch every time the channel reconnects.
+ * Commit 1D Resilient Realtime:
+ *  - 150ms debounce so Hub reflects Station Host finishes well within 2s on a good network.
+ *  - Exponential backoff resubscription on CHANNEL_ERROR / TIMED_OUT / CLOSED.
+ *  - Triggers an authoritative full snapshot refetch on reconnect, online, focus, and visibilitychange.
  */
 export function subscribeResilientTables(
   supabase: SupabaseClient,
   opts: ResilientSubscriptionOptions
 ): () => void {
-  const { channelName, tables, onRefresh, baseDelayMs = 1000, maxDelayMs = 30_000 } = opts;
+  const {
+    channelName,
+    tables,
+    onRefresh,
+    onStatusChange,
+    debounceMs = 150,
+    baseDelayMs = 1000,
+    maxDelayMs = 30_000
+  } = opts;
   let disposed = false;
   let retryAttempt = 0;
   let retryTimer: number | null = null;
@@ -41,7 +54,7 @@ export function subscribeResilientTables(
     debounceTimer = window.setTimeout(() => {
       debounceTimer = null;
       if (!disposed) void onRefresh();
-    }, 350);
+    }, debounceMs);
   };
 
   const connect = () => {
@@ -51,6 +64,7 @@ export function subscribeResilientTables(
       activeChannel = null;
     }
 
+    onStatusChange?.("connecting");
     let ch = supabase.channel(channelName + "-" + Date.now());
     for (const table of tables) {
       ch = ch.on(
@@ -65,11 +79,12 @@ export function subscribeResilientTables(
       if (status === "SUBSCRIBED") {
         const wasReconnect = retryAttempt > 0;
         retryAttempt = 0;
+        onStatusChange?.("subscribed");
         if (wasReconnect) {
-          // Refetch full authoritative snapshot immediately after reconnect
           void onRefresh();
         }
       } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
+        onStatusChange?.("disconnected");
         if (retryTimer !== null) return;
         const delay = computeReconnectBackoffMs(retryAttempt, baseDelayMs, maxDelayMs);
         retryAttempt += 1;

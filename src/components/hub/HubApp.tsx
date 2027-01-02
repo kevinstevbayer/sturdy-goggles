@@ -176,6 +176,24 @@ export function HubApp() {
     const tId = window.setTimeout(() => setInitialLoading(false), 1500);
     return () => window.clearTimeout(tId);
   }, []);
+
+  // Commit 1D: Guarantee Hub refetches immediately on focus, tab visible, or reconnect
+  useEffect(() => {
+    if (!session) return;
+    const triggerRefresh = () => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      void loadAll(session);
+    };
+    window.addEventListener("focus", triggerRefresh);
+    window.addEventListener("online", triggerRefresh);
+    document.addEventListener("visibilitychange", triggerRefresh);
+    return () => {
+      window.removeEventListener("focus", triggerRefresh);
+      window.removeEventListener("online", triggerRefresh);
+      document.removeEventListener("visibilitychange", triggerRefresh);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session]);
   const [holdPending, setHoldPending] = useState(false);
   const [confirmHardDeleteTeamId, setConfirmHardDeleteTeamId] = useState<string | null>(null);
   const [confirmDeleteAttemptId, setConfirmDeleteAttemptId] = useState<string | null>(null);
@@ -889,13 +907,12 @@ export function HubApp() {
                 heartbeats,
                 nowMs
               })}
-              onSafeVoidRun={async (item) => {
-                if (!item.attemptId) return;
+              onInspectSafeVoid={async (item) => {
                 const supabase = getSupabaseClient(session);
                 const { data: liveRow } = await supabase
                   .from("attempts")
                   .select("id, state, voided, completed, time_ms, station_id")
-                  .eq("id", item.attemptId)
+                  .eq("id", item.attemptId ?? "")
                   .maybeSingle();
                 const decision = evaluateSafeVoidStuckRun({
                   serverRow: liveRow as {
@@ -908,14 +925,24 @@ export function HubApp() {
                   stationHeartbeats: heartbeats,
                   stationId: item.stationId ?? 0
                 });
-                if (decision.action === "block_already_scored" || decision.action === "block_already_voided") {
+                if (
+                  decision.action === "block_already_scored" ||
+                  decision.action === "block_already_voided"
+                ) {
                   await loadAll(session);
-                  throw new Error(decision.message);
                 }
-                await supabase.rpc("hub_void_attempt", {
+                return decision;
+              }}
+              onSafeVoidRun={async (item) => {
+                if (!item.attemptId) return;
+                const supabase = getSupabaseClient(session);
+                const { error } = await supabase.rpc("hub_void_attempt", {
                   p_attempt_id: item.attemptId,
                   p_reason: "needs_attention_safe_void"
                 });
+                if (error) {
+                  throw new Error(mapDbErrorToUserMessage(error, "Could not void stuck run."));
+                }
                 await loadAll(session);
               }}
               onCloseReset={async (item) => {
